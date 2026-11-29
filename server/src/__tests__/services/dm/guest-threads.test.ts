@@ -26,8 +26,9 @@ jest.mock('../../../services/redis/redis.client', () => ({ getRedisClient: () =>
 
 import { UserRole } from '@rsn/shared';
 import {
-  createCustomGroup, createGroupFromEvent, ensurePodGroup, eventGroupCandidates, sendGroupMessage, syncPodMember,
+  createCustomGroup, createGroupFromEvent, eventGroupCandidates, sendGroupMessage,
 } from '../../../services/dm/group.service';
+import { openPodChat, syncPodChat } from '../../../services/dm/pod-chat.service';
 import { broadcastDmMessage } from '../../../services/orchestration/handlers/dm-handlers';
 
 const flat = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim();
@@ -85,18 +86,27 @@ describe('group chats hold members only', () => {
     expect(mockClientQuery).not.toHaveBeenCalled();
   });
 
-  it('the pod chat takes members only, when it is made and when it is synced', async () => {
+  it('the pod chat takes members only, when it is made and when it is synced (decision 18)', async () => {
     mockClientQuery.mockImplementation(async (sql: string) => {
       const s = flat(sql);
-      if (/SELECT name, created_by FROM pods/.test(s)) return { rows: [{ name: 'Pod', created_by: ORGANISER }] };
-      if (/INSERT INTO dm_groups/.test(s)) return { rows: [{ id: 'g1', name: 'Pod', type: 'pod' }] };
+      if (/FROM pods p WHERE p\.id = \$1/.test(s)) return { rows: [{ name: 'Pod', status: 'active', created_by: ORGANISER, is_member: true }] };
+      if (/INSERT INTO dm_groups/.test(s)) return { rows: [{ id: 'g1' }] };
       return { rows: [], rowCount: 0 };
     });
-    await syncPodMember('pod-1', GUEST, 'add');
-    expect(sqls(mockClientQuery).find((s) => /INSERT INTO dm_group_members/.test(s))).toMatch(MEMBERS_ONLY);
-    expect(sqls(mockQuery).find((s) => /INSERT INTO dm_group_members/.test(s)))
-      .toContain("WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.account_kind = 'member')");
-    await ensurePodGroup('pod-1');
+    await openPodChat('pod-1', ORGANISER);
+    // Opening asks whether the opener is an active member with a member's account, and seeds members only.
+    expect(sqls(mockClientQuery).find((s) => /FROM pods p WHERE p\.id = \$1/.test(s))).toMatch(MEMBERS_ONLY);
+    expect(sqls(mockClientQuery).find((s) => /FROM pod_members pm JOIN users u/.test(s))).toMatch(MEMBERS_ONLY);
+
+    mockClientQuery.mockReset().mockImplementation(async (sql: string) => (
+      /SELECT id FROM dm_groups WHERE pod_id = \$1 AND type = 'pod'/.test(flat(sql)) ? { rows: [{ id: 'g1' }] } : { rows: [], rowCount: 0 }
+    ));
+    const db = { query: (sql: string, params?: unknown[]) => mockClientQuery(sql, params) } as never;
+    const change = await syncPodChat(db, 'pod-1', [GUEST]);
+    // The guest is not read as a member, so nothing is written for them.
+    expect(sqls(mockClientQuery).find((s) => /FROM pod_members pm JOIN users u/.test(s))).toMatch(MEMBERS_ONLY);
+    expect(sqls(mockClientQuery).some((s) => /INSERT INTO dm_group_members/.test(s))).toBe(false);
+    expect(change).toEqual({ groupId: 'g1', added: [], removed: [], roleChanged: [] });
   });
 
   it('a group message rings members only', async () => {

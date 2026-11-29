@@ -6,10 +6,13 @@
 //   - 'event':  started by an organiser of a completed event (its host, a co-host, a director or host of
 //               its pod, or an admin) with the people who took part in it. The one the product offers.
 //   - 'custom': made through POST /groups from people the creator has met (no screen uses it yet).
-//   - 'pod':    one per pod, members synced with pod_members (never wired: the pod wall serves pods).
+//   - 'pod':    one per pod, its members exactly the pod's active members (decision 18, 29 Nov 2026). Made on its
+//               first open and kept in step with pod_members by pod-chat.service.ts; read-only while its pod is
+//               archived. Nobody joins, leaves or is removed from it here: the pod's own Join, Leave and Remove do it.
 //
-// Every group holds 3 to 50 people, its creator included. The cap is checked under the group's row lock
-// (SELECT … FOR UPDATE) by the one function that puts people in, so two adds at once never make 51.
+// Every event or custom group holds 3 to 50 people, its creator included (a pod chat holds its whole pod). The cap
+// is checked under the group's row lock (SELECT … FOR UPDATE) by the one function that puts people in, so two adds
+// at once never make 51.
 // Members who block each other stay in the group but never see each other's messages (the thread, the
 // preview and the unread count all leave them out, in both directions) and never ring each other's bell.
 // A message rings each other member's bell at most once per group in 10 minutes, unless their group bell
@@ -30,6 +33,7 @@ import * as blockService from '../block/block.service';
 import { emitEntities, getRealtimeIo } from '../../realtime/emit';
 import { E } from '../../realtime/entities';
 import { userRoom } from '../orchestration/state/session-state';
+import { POD_CHAT_COPY } from './pod-chat.service';
 import {
   FORMER_MEMBER, REPLY_COLUMNS, REPLY_COPY, replyQuoteFromOriginal, replyQuoteOf, type OriginalRow, type ReplyColumns,
 } from './reply-quote';
@@ -149,16 +153,35 @@ interface LockedGroup {
   name: string;
   type: DmGroupType;
   session_id: string | null;
+  pod_id: string | null;
+  /** A pod chat's pod is not active (archived or suspended): nobody writes in it. False for every other group. */
+  read_only: boolean;
 }
 
-/** Takes the group's row lock for this transaction: every change to its members goes through it. */
+/**
+ * Takes the group's row lock for this transaction: every change to its members goes through it. A pod chat (and only a
+ * pod chat) also reads its pod: it is named as the pod is called now, and is read-only while the pod is not active.
+ */
 async function lockGroup(db: Db, groupId: string): Promise<LockedGroup> {
-  const r = await db.query<LockedGroup>(
-    `SELECT id, name, type, session_id FROM dm_groups WHERE id = $1 FOR UPDATE`,
+  const r = await db.query<Omit<LockedGroup, 'read_only'>>(
+    `SELECT id, name, type, session_id, pod_id FROM dm_groups WHERE id = $1 FOR UPDATE`,
     [groupId],
   );
   if (r.rows.length === 0) throw groupNotFound(groupId);
-  return r.rows[0];
+  const group = r.rows[0];
+  if (group.type !== 'pod' || !group.pod_id) return { ...group, read_only: false };
+  const pod = await db.query<{ name: string; status: string }>(`SELECT name, status FROM pods WHERE id = $1`, [group.pod_id]);
+  const podRow = pod.rows[0];
+  return {
+    ...group,
+    name: podRow ? excerpt(podRow.name, NAME_MAX) : group.name,
+    read_only: !!podRow && podRow.status !== 'active',
+  };
+}
+
+/** Who is in a pod chat follows the pod (pod-chat.service.ts), so the chat's own add, remove and leave refuse it. */
+function refusePodChat(group: LockedGroup, why: string): void {
+  if (group.type === 'pod') throw new ForbiddenError(why);
 }
 
 async function memberIdsOf(db: Db, groupId: string): Promise<Set<string>> {
@@ -428,6 +451,7 @@ export async function addGroupMembers(
     const group = await lockGroup(client, groupId);
     const role = await roleOf(client, groupId, adderId);
     if (role === null) throw new ForbiddenError(GROUP_COPY.notMember);
+    refusePodChat(group, POD_CHAT_COPY.followsPod);
     if (role !== 'admin') throw new ForbiddenError(GROUP_COPY.adminAdds);
     if (group.type !== 'event' || group.session_id === null) {
       throw new ConflictError(ErrorCodes.VALIDATION_ERROR, GROUP_COPY.noEvent);
@@ -457,9 +481,10 @@ export async function removeGroupMember(
 ): Promise<{ removedUserId: string }> {
   if (userId === removerId) throw new AppError(400, ErrorCodes.VALIDATION_ERROR, GROUP_COPY.removeSelf);
   return transaction(async (client) => {
-    await lockGroup(client, groupId);
+    const group = await lockGroup(client, groupId);
     const role = await roleOf(client, groupId, removerId);
     if (role === null) throw new ForbiddenError(GROUP_COPY.notMember);
+    refusePodChat(group, POD_CHAT_COPY.followsPod);
     if (role !== 'admin') throw new ForbiddenError(GROUP_COPY.adminRemoves);
     const removed = await client.query<{ role: DmGroupRole }>(
       `DELETE FROM dm_group_members WHERE group_id = $1 AND user_id = $2 RETURNING role`,
@@ -483,7 +508,9 @@ export async function leaveGroup(
   userId: string,
 ): Promise<{ left: boolean; newAdminId: string | null }> {
   return transaction(async (client) => {
-    await lockGroup(client, groupId);
+    const group = await lockGroup(client, groupId);
+    // A pod chat is left by leaving the pod. Someone not in it still reads "not left", as on any group.
+    if (group.type === 'pod' && (await roleOf(client, groupId, userId)) !== null) throw new ForbiddenError(POD_CHAT_COPY.leaveThePod);
     const gone = await client.query<{ role: DmGroupRole }>(
       `DELETE FROM dm_group_members WHERE group_id = $1 AND user_id = $2 RETURNING role`,
       [groupId, userId],
@@ -520,76 +547,6 @@ export async function leaveGroup(
   });
 }
 
-/**
- * Pod chat (never wired: the pod wall serves pods). Idempotent: returns the pod's group if there is one,
- * otherwise makes it with the pod's active members.
- */
-export async function ensurePodGroup(podId: string): Promise<DmGroup> {
-  return transaction(async (client) => {
-    const existing = await client.query<GroupRow>(
-      `SELECT ${GROUP_COLUMNS} FROM dm_groups WHERE pod_id = $1 AND type = 'pod' LIMIT 1`,
-      [podId],
-    );
-    if (existing.rows.length > 0) return toDmGroup(existing.rows[0]);
-
-    const podResult = await client.query<{ name: string; created_by: string | null }>(
-      `SELECT name, created_by FROM pods WHERE id = $1`,
-      [podId],
-    );
-    if (podResult.rows.length === 0) {
-      throw new NotFoundError('Pod', podId);
-    }
-    const pod = podResult.rows[0];
-
-    const groupResult = await client.query<GroupRow>(
-      `INSERT INTO dm_groups (name, type, pod_id, created_by)
-       VALUES ($1, 'pod', $2, $3)
-       RETURNING ${GROUP_COLUMNS}`,
-      [pod.name, podId, pod.created_by],
-    );
-    const g = groupResult.rows[0];
-
-    await client.query(
-      `INSERT INTO dm_group_members (group_id, user_id, role)
-       SELECT $1, pm.user_id,
-              CASE WHEN pm.role IN ('director', 'host') THEN 'admin' ELSE 'member' END
-       FROM pod_members pm
-       JOIN users u ON u.id = pm.user_id
-       WHERE pm.pod_id = $2 AND pm.status = 'active' AND u.account_kind = 'member'
-       ON CONFLICT (group_id, user_id) DO NOTHING`,
-      [g.id, podId],
-    );
-
-    logger.info({ groupId: g.id, podId }, 'Pod chat auto-provisioned');
-    return toDmGroup(g);
-  });
-}
-
-/** Pod-membership change hook for the pod chat (never wired, as ensurePodGroup). */
-export async function syncPodMember(
-  podId: string,
-  userId: string,
-  action: 'add' | 'remove',
-): Promise<void> {
-  const group = await ensurePodGroup(podId);
-
-  if (action === 'add') {
-    await query(
-      `INSERT INTO dm_group_members (group_id, user_id, role)
-       SELECT $1, $2, 'member'
-        WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.account_kind = 'member')
-       ON CONFLICT (group_id, user_id) DO NOTHING`,
-      [group.id, userId],
-    );
-  } else {
-    await query(
-      `DELETE FROM dm_group_members WHERE group_id = $1 AND user_id = $2`,
-      [group.id, userId],
-    );
-  }
-  logger.info({ podId, userId, action, groupId: group.id }, 'Pod chat membership synced');
-}
-
 // ─── Messages and bells ──────────────────────────────────────────────────────
 
 /**
@@ -624,6 +581,7 @@ export async function sendGroupMessage(
       [groupId, fromUserId],
     );
     if (sender.rows.length === 0) throw new ForbiddenError(GROUP_COPY.notMember);
+    if (group.read_only) throw new ConflictError(ErrorCodes.POD_CHAT_READ_ONLY, POD_CHAT_COPY.readOnly);
 
     // A reply answers a message of this group the writer may see (30 Oct 2026): not one from someone blocked with them
     // either way, nor one from before they (last) joined, as their own thread shows neither.
@@ -741,18 +699,20 @@ interface SummaryRow {
   last_name: string | null;
   last_status: string | null;
   pinned_at: Date | null;
+  read_only: boolean;
 }
 
 /**
- * Each group a member is in, as they see it. A member sees only what was written since they (last) joined:
+ * Each group a member is in, as they see it. A pod chat is named as its pod is called now, and is read-only while its
+ * pod is not active. A member sees only what was written since they (last) joined:
  * leaving deletes their membership row and an add writes a new one, so its joined_at is always the latest
  * join. The unread count is others' messages since they last read the group (or joined it, when they never
  * have); it and the last message leave out anyone blocked with the member, either way. A group with nothing
  * for them to read yet sorts by when they joined it. $1 is the member; `oneGroup` narrows the read to group $2.
  */
 function summarySql(oneGroup: boolean): string {
-  return `SELECT g.id, g.name, g.type, g.pod_id, g.session_id, g.created_by, g.created_at,
-         me.role AS my_role, me.pinned_at,
+  return `SELECT g.id, COALESCE(LEFT(p.name, ${NAME_MAX}), g.name) AS name, g.type, g.pod_id, g.session_id, g.created_by, g.created_at,
+         me.role AS my_role, me.pinned_at, COALESCE(p.status::text <> 'active', false) AS read_only,
          (SELECT COUNT(*)::int FROM dm_group_members c WHERE c.group_id = g.id) AS member_count,
          (SELECT COUNT(*)::int FROM direct_messages d
            WHERE d.group_id = g.id
@@ -763,6 +723,7 @@ function summarySql(oneGroup: boolean): string {
          lu.display_name AS last_name, lu.status AS last_status
     FROM dm_group_members me
     JOIN dm_groups g ON g.id = me.group_id
+    LEFT JOIN pods p ON p.id = g.pod_id AND g.type = 'pod'
     LEFT JOIN LATERAL (
       SELECT d.content, d.created_at, d.from_user_id
         FROM direct_messages d
@@ -787,6 +748,7 @@ function toSummary(r: SummaryRow): DmGroupSummary {
     createdAt: new Date(r.created_at).toISOString(), lastMessageAt: lastMessage?.at ?? null,
     memberCount: r.member_count, unreadCount: r.unread_count, lastMessage, myRole: r.my_role,
     pinnedAt: r.pinned_at ? new Date(r.pinned_at).toISOString() : null,
+    readOnly: r.read_only === true,
   };
 }
 

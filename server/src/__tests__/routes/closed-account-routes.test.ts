@@ -33,8 +33,12 @@ jest.mock('../../services/email/email.service', () => ({ sendMagicLinkEmail: jes
 const mockQuery = jest.fn();
 jest.mock('../../db', () => ({
   query: (sql: string, params?: unknown[]) => mockQuery(sql, params),
-  transaction: jest.fn(),
+  // Closing an account leaves its pods (and their chats, decision 18) in one transaction: its statements go to mockQuery.
+  transaction: (cb: (c: unknown) => unknown) => cb({ query: (sql: string, params?: unknown[]) => mockQuery(sql, params) }),
   __esModule: true,
+}));
+jest.mock('../../services/dm/pod-chat.service', () => ({
+  syncPodChats: jest.fn(async () => []), tellPodChatChange: jest.fn(), __esModule: true,
 }));
 
 import authRoutes from '../../routes/auth';

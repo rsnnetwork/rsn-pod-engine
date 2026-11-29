@@ -15,6 +15,9 @@ import { activeMemberSql } from '../users/active-member';
 import { assertInPodsRestrictedCircles } from '../pods/pod-circle-gate';
 import { assertMayJoinInnerPod } from '../pods/pod-parent-gate';
 import { lockParentForNewInnerPod } from './nested-pods-rules';
+import {
+  podChatMembersOf, syncPodChat, tellPodChatChange, tellPodChatGone, tellPodChatOf, type PodChatChange,
+} from '../dm/pod-chat.service';
 
 // ─── Column select helpers ──────────────────────────────────────────────────
 
@@ -204,6 +207,8 @@ export async function updatePod(podId: string, userId: string, input: UpdatePodI
   );
 
   logger.info({ podId, userId }, 'Pod updated');
+  // Decision 18: the pod's chat is called by the pod's name, and is read-only while the pod is not active.
+  if ('name' in input || 'status' in input) void tellPodChatOf(podId);
   // Who may see the pod decides which of its events' links carry a tail: each is put right and its organisers' cards
   // told, in the background (event-link.service.ts; imported here when needed, as the session services import this one).
   if ('visibility' in input) {
@@ -319,7 +324,9 @@ export async function addMember(
   status: PodMemberStatus = PodMemberStatus.ACTIVE,
   admission: PodAdmission = { by: 'organiser' },
 ): Promise<PodMember> {
-  return transaction(async (client) => {
+  // Decision 18 (29 Nov 2026): every write to pod_members ends with syncPodChat in the same transaction, so the pod's
+  // chat (if it has one) takes in a new active member in the same commit; the screens are told once it has committed.
+  const { member, chat } = await transaction(async (client): Promise<{ member: PodMember; chat: PodChatChange | null }> => {
     // Lock the pod row to serialize concurrent member additions
     const podResult = await client.query<Pod>(
       `SELECT ${POD_COLUMNS} FROM pods WHERE id = $1 FOR UPDATE`,
@@ -378,7 +385,7 @@ export async function addMember(
         [role, status, podId, userId, status === PodMemberStatus.ACTIVE]
       );
       if (result.rows.length === 0) throw guestCannotJoinPod();
-      return result.rows[0];
+      return { member: result.rows[0], chat: await syncPodChat(client, podId, [userId]) };
     }
 
     // Part 2, Task 3 (fix round 1): only a member's account is written; an event guest gets no pod_members row.
@@ -392,8 +399,10 @@ export async function addMember(
     if (result.rows.length === 0) throw guestCannotJoinPod();
 
     logger.info({ podId, userId, role }, 'Member added to pod');
-    return result.rows[0];
+    return { member: result.rows[0], chat: await syncPodChat(client, podId, [userId]) };
   });
+  tellPodChatChange(chat);
+  return member;
 }
 
 export async function removeMember(podId: string, userId: string, removedBy: string, removedByRole?: UserRole): Promise<void> {
@@ -409,12 +418,17 @@ export async function removeMember(podId: string, userId: string, removedBy: str
     }
   }
 
-  // S2 fix round 1: an organiser's removal (removal_kind 'removed'): they cannot come back by themselves.
-  const result = await query(
-    `UPDATE pod_members SET status = 'removed', removal_kind = 'removed', left_at = NOW()
-      WHERE pod_id = $1 AND user_id = $2 AND status = 'active'`,
-    [podId, userId]
-  );
+  // S2 fix round 1: an organiser's removal (removal_kind 'removed'): they cannot come back by themselves. Decision 18:
+  // out of the pod's chat in the same commit (no reading, no writing, gone from their Messages).
+  const { result, chat } = await transaction(async (client) => {
+    const updated = await client.query(
+      `UPDATE pod_members SET status = 'removed', removal_kind = 'removed', left_at = NOW()
+        WHERE pod_id = $1 AND user_id = $2 AND status = 'active'`,
+      [podId, userId]
+    );
+    return { result: updated, chat: updated.rowCount ? await syncPodChat(client, podId, [userId]) : null };
+  });
+  tellPodChatChange(chat);
 
   // Bug 30 (19 May Ali) — when a member is removed, the OLD invite they
   // accepted to join the pod stays in the DB as status='accepted'. The
@@ -461,29 +475,39 @@ export async function updateMemberRole(podId: string, targetUserId: string, newR
     throw new ForbiddenError('Director role cannot be assigned. Use transfer ownership instead.');
   }
 
-  const result = await query<PodMember>(
-    `UPDATE pod_members SET role = $1 WHERE pod_id = $2 AND user_id = $3 AND status = 'active'
-     RETURNING ${MEMBER_COLUMNS}`,
-    [newRole, podId, targetUserId]
-  );
+  // Decision 18: a host is the pod chat's admin, so the chat's role follows in the same commit.
+  const { result, chat } = await transaction(async (client) => {
+    const updated = await client.query<PodMember>(
+      `UPDATE pod_members SET role = $1 WHERE pod_id = $2 AND user_id = $3 AND status = 'active'
+       RETURNING ${MEMBER_COLUMNS}`,
+      [newRole, podId, targetUserId]
+    );
+    return { result: updated, chat: updated.rows.length > 0 ? await syncPodChat(client, podId, [targetUserId]) : null };
+  });
 
   if (result.rows.length === 0) {
     throw new NotFoundError('PodMember');
   }
+  tellPodChatChange(chat);
 
   logger.info({ podId, targetUserId, newRole, updatedBy }, 'Pod member role updated');
   return result.rows[0];
 }
 
 export async function leavePod(podId: string, userId: string): Promise<void> {
-  const result = await query(
-    `UPDATE pod_members SET status = 'left', left_at = NOW() WHERE pod_id = $1 AND user_id = $2 AND status = 'active'`,
-    [podId, userId]
-  );
+  // Decision 18: leaving the pod is leaving its chat, in the same commit.
+  const { result, chat } = await transaction(async (client) => {
+    const updated = await client.query(
+      `UPDATE pod_members SET status = 'left', left_at = NOW() WHERE pod_id = $1 AND user_id = $2 AND status = 'active'`,
+      [podId, userId]
+    );
+    return { result: updated, chat: updated.rowCount ? await syncPodChat(client, podId, [userId]) : null };
+  });
 
   if (result.rowCount === 0) {
     throw new NotFoundError('PodMember');
   }
+  tellPodChatChange(chat);
 
   logger.info({ podId, userId }, 'Member left pod');
 }
@@ -693,19 +717,22 @@ export async function approveMember(podId: string, memberUserId: string, approve
 
   // 22 Nov 2026: an ask made before the main pod's director turned "its pods are for its members" on is approved only
   // once the person is in the main pod (pod-parent-gate.ts), in the same transaction as the approval.
-  const result = await transaction(async (client) => {
+  // Decision 18: an approved member is in the pod's chat in the same commit.
+  const { result, chat } = await transaction(async (client) => {
     await assertMayJoinInnerPod(client, podId, memberUserId, 'organiser');
-    return client.query<PodMember>(
+    const approved = await client.query<PodMember>(
       `UPDATE pod_members SET status = 'active', joined_at = NOW(), left_at = NULL, removal_kind = NULL
        WHERE pod_id = $1 AND user_id = $2 AND status = 'pending_approval'
        RETURNING ${MEMBER_COLUMNS}`,
       [podId, memberUserId]
     );
+    return { result: approved, chat: approved.rows.length > 0 ? await syncPodChat(client, podId, [memberUserId]) : null };
   });
 
   if (result.rows.length === 0) {
     throw new NotFoundError('PendingMember');
   }
+  tellPodChatChange(chat);
 
   logger.info({ podId, memberUserId, approvedBy }, 'Pod join request approved');
   return result.rows[0];
@@ -782,6 +809,8 @@ export async function deletePod(podId: string, userId: string, userRole?: UserRo
 
   await query(`UPDATE pods SET status = 'archived', updated_at = NOW() WHERE id = $1`, [podId]);
   logger.info({ podId, userId }, 'Pod deleted (archived)');
+  // Decision 18: its chat stays to be read, and nobody writes in it now.
+  void tellPodChatOf(podId);
 }
 
 export async function reactivatePod(podId: string, userId: string): Promise<Pod> {
@@ -796,6 +825,7 @@ export async function reactivatePod(podId: string, userId: string): Promise<Pod>
     [podId]
   );
   logger.info({ podId, userId }, 'Pod reactivated');
+  void tellPodChatOf(podId);
   return result.rows[0];
 }
 
@@ -811,6 +841,8 @@ export async function getSessionCountForPod(podId: string): Promise<number> {
 
 export async function hardDeletePod(podId: string): Promise<void> {
   await getPodById(podId);
+  // Decision 18: the pod's chat goes with it (dm_groups' cascade); who was in it is read first, to be told after.
+  const chatPeople = await podChatMembersOf(podId);
 
   await transaction(async (client) => {
     await client.query(`DELETE FROM invites WHERE pod_id = $1`, [podId]);
@@ -826,6 +858,7 @@ export async function hardDeletePod(podId: string): Promise<void> {
   });
 
   logger.info({ podId }, 'Pod permanently deleted by admin');
+  tellPodChatGone(chatPeople);
 }
 
 // ─── Pod Members for Invite ────────────────────────────────────────────────

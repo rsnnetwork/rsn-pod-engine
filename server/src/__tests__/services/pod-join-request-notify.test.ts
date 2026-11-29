@@ -6,6 +6,13 @@
 
 // Ben field test (13 Nov 2026): these pods are in no closed or invite-only circle; the gate has its own tests
 // (ben-field-circle-access.sql.test.ts), so this file's queued answers stay the notification path's.
+// The pod chat's sync after each pod write (decision 18) is tested in services/dm/pod-chat.*.test.ts; this file's
+// scripted database answers are the pod rules' own.
+jest.mock('../../services/dm/pod-chat.service', () => ({
+  syncPodChat: jest.fn(async () => null), syncPodChats: jest.fn(async () => []), tellPodChatChange: jest.fn(),
+  tellPodChatOf: jest.fn(async () => undefined), podChatMembersOf: jest.fn(async () => null), tellPodChatGone: jest.fn(),
+  __esModule: true,
+}));
 jest.mock('../../services/pods/pod-circle-gate', () => ({
   __esModule: true,
   assertInPodsRestrictedCircles: jest.fn().mockResolvedValue(undefined),

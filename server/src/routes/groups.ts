@@ -6,6 +6,7 @@
 //
 // POST   /groups/from-event/:sessionId  { name?, memberIds? }  201 DmGroup & { memberCount }
 // POST   /groups                        { name, memberIds }    201 DmGroup & { memberCount }   (custom)
+// POST   /groups/for-pod/:podId                                { id, name, podId, created }   (open the pod's chat)
 // GET    /groups                                               DmGroupSummary[], most recent first
 // GET    /groups/:id                                           DmGroupDetail (members, maxMembers)
 // GET    /groups/:id/messages?before=<messageId>&limit=1..100  GroupChatMessagePage, newest first
@@ -16,6 +17,9 @@
 // POST   /groups/:id/leave                                     { left, newAdminId }
 // POST   /groups/:id/members            { userIds }            { added, memberCount }   (the group's admin)
 // DELETE /groups/:id/members/:userId                           { removedUserId }        (the group's admin)
+//
+// A pod's chat (decision 18, 29 Nov 2026) is opened by its active members, made on the first open with everyone in the
+// pod, and then follows the pod's members (pod-chat.service.ts); its own add, remove and leave are refused.
 //
 // The service decides who may do what. Each change tells the screens once it has happened (fanout.ts
 // says who); a message also pushes the bells it rang.
@@ -28,6 +32,7 @@ import { authenticate } from '../middleware/auth';
 import { chatPinLimiter, groupCreateLimiter, groupMessageLimiter, groupReadLimiter, groupWriteLimiter } from '../middleware/rateLimit';
 import * as groupService from '../services/dm/group.service';
 import * as chatPinService from '../services/dm/chat-pin.service';
+import * as podChatService from '../services/dm/pod-chat.service';
 import { fanoutGroupEntities, fanoutGroupReadMark, fanoutOwnMessagesList } from '../realtime/fanout';
 
 const router = Router();
@@ -39,6 +44,7 @@ const storable = (s: string) => !s.includes('\u0000');
 const groupParams = z.object({ id: uuid('Not a group id') });
 const memberParams = z.object({ id: uuid('Not a group id'), userId: uuid('Not a member id') });
 const sessionParams = z.object({ sessionId: uuid('Not an event id') });
+const podParams = z.object({ podId: uuid('Not a pod id') });
 
 // A list longer than any group could take is a runaway request; within it, the service gives the reason
 // a group cannot take everyone ("This group is full (50 people).").
@@ -107,6 +113,25 @@ router.post(
       const data = await groupService.createCustomGroup(req.user!.userId, req.body.name, req.body.memberIds);
       void fanoutGroupEntities(data.id);
       res.status(201).json({ success: true, data } satisfies ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// POST /groups/for-pod/:podId — an active member opens the pod's chat: made with everyone in the pod the first time
+// (and everyone in it then is told, so it appears in their Messages), the same chat after. Opening never makes a
+// second one: the open takes the pod chat's lock.
+router.post(
+  '/for-pod/:podId',
+  authenticate,
+  groupWriteLimiter,
+  validate(podParams, 'params'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { chat, change } = await podChatService.openPodChat(req.params.podId, req.user!.userId);
+      podChatService.tellPodChatChange(change);
+      res.status(chat.created ? 201 : 200).json({ success: true, data: chat } satisfies ApiResponse);
     } catch (err) {
       next(err);
     }

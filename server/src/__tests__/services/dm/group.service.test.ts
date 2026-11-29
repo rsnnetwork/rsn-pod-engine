@@ -778,7 +778,7 @@ describe('listMyGroups', () => {
     expect(await listMyGroups(B)).toEqual([{
       id: GROUP, name: 'Follow-up crew', type: 'event', podId: null, sessionId: SESSION, createdBy: CREATOR,
       createdAt: NOW.toISOString(), lastMessageAt: new Date(NOW.getTime() + 60_000).toISOString(),
-      memberCount: 12, unreadCount: 3, myRole: 'member', pinnedAt: null,
+      memberCount: 12, unreadCount: 3, myRole: 'member', pinnedAt: null, readOnly: false,
       lastMessage: { content: 'See you all next week', at: new Date(NOW.getTime() + 60_000).toISOString(), fromUserId: A, senderName: 'Ana Lopez' },
     }]);
     expect(callTo(mockPool, SUMMARY)![1]).toEqual([B]);

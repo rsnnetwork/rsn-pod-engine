@@ -29,7 +29,7 @@ const at = (min: number) => new Date(Date.UTC(2026, 9, 26, 10, min)).toISOString
 function group(over: Partial<DmGroupSummary> & { id: string }): DmGroupSummary {
   return {
     name: 'Founders night', type: 'event', podId: null, sessionId: 's-1', createdBy: ME, createdAt: at(0),
-    lastMessageAt: null, memberCount: 3, unreadCount: 0, lastMessage: null, myRole: 'member', pinnedAt: null, ...over,
+    lastMessageAt: null, memberCount: 3, unreadCount: 0, lastMessage: null, myRole: 'member', pinnedAt: null, readOnly: false, ...over,
   };
 }
 const dm = (conversationId: string, lastMessageAt: string | null) => ({ conversationId, lastMessageAt });
@@ -529,8 +529,9 @@ describe('every group query declares the tags the server sends (the realtime che
 describe('the group thread', () => {
   const thread = read('features/messages/GroupThread.tsx');
 
-  it('says "{n} of 50" in its header, which opens the members sheet', () => {
-    expect(thread).toMatch(/ofMax\(group\.memberCount\)/);
+  it('says "{n} of 50" in its header (a pod chat, its whole pod: headerCount), which opens the members sheet', () => {
+    expect(thread).toMatch(/headerCount\(group\)/);
+    expect(words.headerCount({ type: 'event', memberCount: 12 })).toBe(ofMax(12));
     expect(thread).toMatch(/<GroupMembersSheet/);
     expect(thread).toMatch(/aria-haspopup="dialog"/);
   });
@@ -585,7 +586,8 @@ describe('the group thread', () => {
 
   it('has a loading, an empty and three error states, each with a way back to Messages', () => {
     expect(thread).toMatch(/data-testid="group-thread-loading"/);
-    expect(thread).toMatch(/GROUP_EMPTY/);
+    expect(thread).toMatch(/emptyThreadText\(group\.type\)/);
+    expect(words.emptyThreadText('event')).toBe(words.GROUP_EMPTY);
     expect(thread).toMatch(/GROUP_GONE/);
     expect(thread).toMatch(/NOT_IN_GROUP/);
     expect(thread).toMatch(/GROUP_FAILED/);
@@ -619,7 +621,7 @@ describe('the members sheet', () => {
   });
 
   it('states the cap and the count', () => {
-    expect(sheet).toMatch(/ofMax\(/);
+    expect(sheet).toMatch(/headerCount\(group\)/);
     expect(sheet).toMatch(/GROUP_LIMIT/);
   });
 
@@ -630,7 +632,8 @@ describe('the members sheet', () => {
   });
 
   it('only the group\'s admin removes people (never themselves) and adds people who took part in its event', () => {
-    expect(sheet).toMatch(/const isAdmin = group\.myRole === 'admin';/);
+    // A pod chat's members follow its pod (decision 18): nobody is its admin in the sheet.
+    expect(sheet).toMatch(/const isAdmin = group\.myRole === 'admin' && !followsPod;/);
     expect(sheet).toMatch(/isAdmin && m\.userId !== myUserId/);
     expect(sheet).toMatch(/isAdmin && group\.type === 'event' && group\.sessionId/);
   });

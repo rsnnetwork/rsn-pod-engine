@@ -4,6 +4,13 @@ import { SessionStatus, DEFAULT_SESSION_CONFIG, ParticipantStatus } from '@rsn/s
 const mockQuery = jest.fn();
 const mockTransaction = jest.fn();
 
+// The pod chat's sync after each pod write (decision 18) is tested in services/dm/pod-chat.*.test.ts; this file's
+// scripted database answers are the pod rules' own.
+jest.mock('../../services/dm/pod-chat.service', () => ({
+  syncPodChat: jest.fn(async () => null), syncPodChats: jest.fn(async () => []), tellPodChatChange: jest.fn(),
+  tellPodChatOf: jest.fn(async () => undefined), podChatMembersOf: jest.fn(async () => null), tellPodChatGone: jest.fn(),
+  __esModule: true,
+}));
 jest.mock('../../db', () => ({
   query: (...args: unknown[]) => mockQuery(...args),
   transaction: (cb: Function) => mockTransaction(cb),

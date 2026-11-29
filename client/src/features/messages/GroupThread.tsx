@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Calendar, Loader2, Pin, PinOff, Send, Smile, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, Lock, Loader2, Pin, PinOff, Send, Smile, Users } from 'lucide-react';
 import type { DmGroupDetail, GroupChatMessage } from '@rsn/shared';
 import Avatar from '@/components/ui/Avatar';
 import PersonLink, { isFormerMemberName } from '@/components/people/PersonLink';
@@ -20,6 +20,7 @@ import ReplyQuote from './ReplyQuote';
 import ReplyStrip from './ReplyStrip';
 import type { ReplyTarget } from './reply-text';
 import GroupMembersSheet from './GroupMembersSheet';
+import GroupChatMark from './GroupChatMark';
 import ReportUserModal, { type ReportSubject } from '@/components/ReportUserModal';
 import { MENU_ITEM, MessageMoreButton, ThreadMoreMenu } from './thread/ThreadSafety';
 import { useChatPin } from './useChatPin';
@@ -31,10 +32,10 @@ import {
 import { dayHeaderLabel, sameLocalDay, timeOnly } from './message-time';
 import { groupKeys, isGroupId, useGroup, useGroupMessages, useMarkGroupRead, useMyGroups, useSendGroupMessage } from './useGroups';
 import {
-  BACK_TO_MESSAGES, EARLIER_FAILED, GROUP_EMPTY, GROUP_FAILED, GROUP_GONE, GROUP_MESSAGE_MAX, MESSAGE_PLACEHOLDER,
-  MESSAGE_PLACEHOLDER_SHORT, NOT_IN_GROUP, SEND_FAILED, SHOW_EARLIER, TRY_AGAIN, TRYING_AGAIN,
-  clusterGroupMessages, groupErrorSentence, groupLoadProblem, isRateLimited, newestFromOthers,
-  OPEN_EVENT, chatKindLabel, markReadDelay, ofMax, readMarkKey, sendSchema, threadInOrder, untilEarlierPage, type SendValues,
+  BACK_TO_MESSAGES, EARLIER_FAILED, GROUP_FAILED, GROUP_GONE, GROUP_MESSAGE_MAX, MESSAGE_PLACEHOLDER,
+  MESSAGE_PLACEHOLDER_SHORT, NOT_IN_GROUP, OPEN_POD, POD_CHAT_READ_ONLY, SEND_FAILED, SHOW_EARLIER, TRY_AGAIN, TRYING_AGAIN,
+  clusterGroupMessages, emptyThreadText, groupErrorSentence, groupLoadProblem, headerCount, isRateLimited, newestFromOthers,
+  OPEN_EVENT, chatKindLabel, markReadDelay, readMarkKey, sendSchema, threadInOrder, untilEarlierPage, type SendValues,
 } from './group-chat-text';
 
 // ─── A group chat, open in Messages (26 Oct 2026, C12, COM-04) ───
@@ -204,7 +205,7 @@ export default function GroupThread({ groupId }: { groupId: string }) {
         )}
         {thread.isFetchNextPageError && <p role="alert" className="mb-2 text-center text-sm text-red-600">{EARLIER_FAILED}</p>}
         {messages.length === 0
-          ? <p data-testid="group-thread-empty" className="py-8 text-center text-sm text-gray-500">{GROUP_EMPTY}</p>
+          ? <p data-testid="group-thread-empty" className="py-8 text-center text-sm text-gray-500">{emptyThreadText(group.type)}</p>
           : <MessageList messages={messages} myUserId={myUserId} onReply={replyTo} onReport={(m) => setReporting({ m })} />}
       {/* Report message (11 Nov 2026, item 16): the person stays in the group chat; the REASON team reviews it. */}
       <ReportUserModal
@@ -231,7 +232,10 @@ export default function GroupThread({ groupId }: { groupId: string }) {
           />
         );
       })()}
-      <GroupComposer groupId={groupId} replyTarget={replyTarget} onReplyDone={() => setReplyTarget(null)} boxRef={composerBox} />
+      {/* A pod chat whose pod is archived keeps its messages to read, and nobody writes in it (29 Nov 2026). */}
+      {group.readOnly
+        ? <ReadOnlyNote />
+        : <GroupComposer groupId={groupId} replyTarget={replyTarget} onReplyDone={() => setReplyTarget(null)} boxRef={composerBox} />}
       <GroupMembersSheet open={membersOpen} onClose={() => setMembersOpen(false)} group={group} myUserId={myUserId ?? ''} />
     </div>
   );
@@ -256,14 +260,24 @@ function ThreadHeader({ group, onMembers }: { group: DmGroupDetail; onMembers: (
         data-testid="group-header"
         className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 rounded-lg px-1 text-left hover:bg-gray-50"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600" aria-hidden="true">
-          <Users className="h-5 w-5" />
-        </span>
+        <GroupChatMark group={group} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-bold text-[#1a1a2e]">{group.name}</span>
-          <span data-testid="group-member-count" className="block text-xs text-gray-500">{chatKindLabel(group.type)} · {ofMax(group.memberCount)}</span>
+          <span data-testid="group-member-count" className="block text-xs text-gray-500">{chatKindLabel(group.type)} · {headerCount(group)}</span>
         </span>
       </button>
+      {/* A pod's chat belongs to its pod (decision 18), so its header leads back to the pod's page. */}
+      {group.type === 'pod' && group.podId && (
+        <Link
+          to={`/pods/${group.podId}`}
+          data-testid="group-open-pod"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-rsn-red hover:bg-rsn-red/5"
+        >
+          <Users className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{OPEN_POD}</span>
+          <span className="sm:hidden">Pod</span>
+        </Link>
+      )}
       {/* An event chat belongs to its event (Stefan, 22 Nov 2026), so its header leads back to it. */}
       {group.type === 'event' && group.sessionId && (
         <Link
@@ -475,6 +489,19 @@ function GroupComposer({ groupId, replyTarget, onReplyDone, boxRef }: {
         </button>
       </div>
     </form>
+  );
+}
+
+/** In place of the message box, for a chat nobody writes in. */
+function ReadOnlyNote() {
+  return (
+    <p
+      data-testid="group-read-only"
+      className="flex min-h-[44px] items-center justify-center gap-2 border-t border-gray-200 px-4 py-2 text-center text-sm text-gray-600 min-[721px]:pb-[max(env(safe-area-inset-bottom),0.5rem)]"
+    >
+      <Lock className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+      {POD_CHAT_READ_ONLY}
+    </p>
   );
 }
 

@@ -34,6 +34,12 @@ jest.mock('../../index', () => ({
   io: { to: (room: string) => ({ emit: (...args: unknown[]) => mockIoEmit(room, ...args) }) },
 }));
 
+// The pod chat's sync after the pod write (decision 18) is tested in services/dm/pod-chat.*.test.ts; the scripted
+// transaction answers here are the invite's own.
+jest.mock('../../services/dm/pod-chat.service', () => ({
+  syncPodChat: jest.fn(async () => null), tellPodChatChange: jest.fn(), __esModule: true,
+}));
+
 import * as inviteService from '../../services/invite/invite.service';
 import * as emailService from '../../services/email/email.service';
 import logger from '../../config/logger';

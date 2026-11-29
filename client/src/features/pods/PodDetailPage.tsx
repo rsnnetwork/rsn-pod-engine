@@ -21,6 +21,7 @@ import { personHref } from '@/features/reason/human/profile-text';
 import CreatePodModal from './CreatePodModal';
 import EditPodModal from './EditPodModal';
 import PodWall from './PodWall';
+import PodChatButton from './PodChatButton';
 import { orchestrationLabel, podStatusLabel } from './pod-header-text';
 import PodEventsSection from './PodEventsSection';
 import PodMembersSection from './PodMembersSection';
@@ -500,6 +501,8 @@ export default function PodDetailPage() {
               Reactivate Pod
             </Button>
           )}
+          {/* Decision 18: an archived pod's chat stays to be read. */}
+          {isMember && podId && <PodChatButton podId={podId} podName={pod.name} />}
           {/* S3/S7: an archived pod's menu holds only Export, for its director and hosts. */}
           <ManageMenu title={`Manage ${pod.name}`} entries={manageEntries} />
           <p className="text-sm text-gray-400 self-center">This pod is archived. Events and data are preserved.</p>
@@ -511,6 +514,8 @@ export default function PodDetailPage() {
               <Calendar className="h-4 w-4 mr-2" /> Schedule Event
             </Button>
           )}
+          {/* Decision 18 (29 Nov 2026): the pod's own chat, for its active members, in Messages. */}
+          {isMember && podId && <PodChatButton podId={podId} podName={pod.name} />}
           {(canManageOrHost || (isMember && pod?.allowMemberInvites)) && (
             <Button variant="secondary" onClick={() => setInviteOpen(true)}>
               <Mail className="h-4 w-4 mr-2" /> Invite members
