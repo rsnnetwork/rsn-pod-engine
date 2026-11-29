@@ -227,7 +227,17 @@ describe('one rule for the actions beside a bubble', () => {
   it('reaction pills sit in the flow under the bubble and wrap, so they never cover the next message', () => {
     const page = readClientSource('features/messages/MessagesPage.tsx');
     expect(page).not.toMatch(/absolute -bottom-3/);
-    expect(page).toMatch(/data-testid="reaction-pills" className=\{`relative z-\[1\] -mt-2 flex max-w-full flex-wrap gap-1/);
+    expect(page).toMatch(/data-testid="reaction-pills" className=\{`mt-1 flex max-w-full flex-wrap gap-1/);
+  });
+
+  // Shradha (29 Nov, 21:33, a screenshot of a heart on the corner of "Everyone!"): the pills were pulled 8px up onto the
+  // bubble and covered its edge. They now start below it, and each keeps a 44px tap area without taking that much room.
+  it('reaction pills never overlap the bubble, and each has a 44px tap area', () => {
+    const page = readClientSource('features/messages/MessagesPage.tsx');
+    const pills = page.slice(page.indexOf('data-testid="reaction-pills"'), page.indexOf('data-testid="reaction-pills"') + 1500);
+    expect(pills).not.toMatch(/-mt-\d/);
+    expect(pills).toMatch(/before:-inset-y-3/);
+    expect(pills).toMatch(/before:-inset-x-1/);
   });
 
   it('the picker opens below the message when the message is at the top of the list, so it is never cut off', () => {

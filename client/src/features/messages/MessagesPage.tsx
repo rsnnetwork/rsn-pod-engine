@@ -1208,10 +1208,12 @@ export default function MessagesPage() {
                                     />
                                   )}
                                 </div>
-                                {/* Reaction pills: under the bubble and slightly onto it, in the flow and wrapping, so however
-                                    many there are they never cover the next message (29 Nov 2026). */}
+                                {/* Reaction pills: below the bubble, in the flow and wrapping, so however many there are they
+                                    never cover the bubble or the next message (Shradha, 29 Nov 2026: they used to be pulled
+                                    onto the bubble's corner). Each pill stays small but taps as 44px: an invisible area
+                                    reaches 12px above and below it and 4px to each side, inside the gap the row keeps. */}
                                 {hasReactions && (
-                                  <div data-testid="reaction-pills" className={`relative z-[1] -mt-2 flex max-w-full flex-wrap gap-1 px-2 ${fromMe ? 'justify-end' : 'justify-start'}`}>
+                                  <div data-testid="reaction-pills" className={`mt-1 flex max-w-full flex-wrap gap-1 px-1 ${fromMe ? 'justify-end' : 'justify-start'}`}>
                                     {reactionEntries.map(([type, userIds]) => {
                                       const mine = !!myUserId && userIds.includes(myUserId);
                                       return (
@@ -1220,7 +1222,7 @@ export default function MessagesPage() {
                                           type="button"
                                           onClick={() => { if (!readOnly) toggleReaction(m.id, type, mine); }}
                                           disabled={readOnly}
-                                          className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] border transition-colors ${
+                                          className={`relative flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] border transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] ${
                                             mine
                                               ? 'bg-rsn-red/10 border-rsn-red/40 text-rsn-red'
                                               : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
