@@ -323,7 +323,9 @@ export async function createAgentsFromAnswers(
 //
 // One search per kind of person ticked, all searching (the member chose each
 // on purpose, as in v1; since the 25 Oct review there is no limit on how
-// many), plus one for "in my own words" in their own words. The first search
+// many). Q1's own words make none since 27 Nov 2026: For You already matches
+// on them (who_i_want_to_meet), and an own-words search made before then is
+// kept, reworded with the words, and paused when they are gone. The first search
 // is scored before the confirm answers and the rest after it, so ticking every
 // kind never makes the member wait. Searches are matched to answers by the KEY
 // recorded on them (intent.meetKey), never by label, which the member may
@@ -362,7 +364,10 @@ export function planSearchesFromV2Answers(
   existing: OnboardingAgentRef[],
 ): V2SearchPlan {
   const own = (meetOther ?? '').trim();
-  const wanted = new Set<MeetV2Key>(meetKeys.filter(k => k !== 'meet_other' || own.length > 0));
+  // Q1's own words are matched on For You through their want text, so they make no search of their own (27 Nov
+  // 2026): only the ticked kinds are made. An own-words search made before then is kept while there are words.
+  const wanted = new Set<MeetV2Key>(meetKeys.filter(k => k !== 'meet_other'));
+  if (own.length > 0) wanted.add('meet_other');
   const covered = new Set<MeetV2Key>();
   const plan: V2SearchPlan = { create: [], resume: [], reword: [], pause: [] };
 
@@ -387,17 +392,7 @@ export function planSearchesFromV2Answers(
   }
 
   for (const key of wanted) {
-    if (covered.has(key)) continue;
-    if (key === 'meet_other') {
-      plan.create.push({
-        label: ownWordsLabel(own), wantText: own,
-        // The scorer expands their words itself; nothing structured to store.
-        matchingTags: [],
-        status: 'active',
-        intent: { source: V2_SOURCE, meetKey: 'meet_other', text: own },
-      });
-      continue;
-    }
+    if (covered.has(key) || key === 'meet_other') continue;
     const sig = MEET_V2_SIGNALS[key];
     plan.create.push({
       label: sig.agentLabel,

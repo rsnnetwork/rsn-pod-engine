@@ -8,7 +8,7 @@
 // like the other client tests; the local e2e spec presses everything for real.
 import * as fs from 'fs';
 import * as path from 'path';
-import { ONBOARDING_V2_MEET, canBring, shortLabelFor, type OnboardingV2Answers, type PersonBrief } from '@rsn/shared';
+import { ONBOARDING_V2_OFFER, canBring, shortLabelFor, type OnboardingV2Answers, type PersonBrief } from '@rsn/shared';
 import { answerSummary, questionFor } from '../../../../client/src/features/onboarding/flow';
 import {
   ADD_COMPANY_TO, CONNECT_LINKEDIN_TO, EDIT_ANSWERS_TO, EDIT_PROFILE_TO, LINKEDIN_PROMPT, answerLines, linkedinPrompt, needsLinkedin,
@@ -87,7 +87,8 @@ describe('Your profile: what it says', () => {
 
   it('"Only you see this": who you want to meet and what you are hoping to find as you answered them, and your time zone', () => {
     expect(privateRows(state({}))).toEqual([
-      { label: 'Who you want to meet', lines: ['Investors · “bakers who sell abroad”'], empty: 'Not answered yet.' },
+      // Q1 (27 Nov 2026): your own words first, on a line of their own, then what you ticked.
+      { label: 'Who you want to meet', lines: ['“bakers who sell abroad”', 'Investors'], empty: 'Not answered yet.' },
       { label: "What you're hoping to find", lines: ['Raising funding', '“A lead investor for a seed round”'], empty: 'Not answered yet.' },
       { label: 'Time zone', lines: ['America/New York'], empty: 'Not set yet.' },
     ]);
@@ -95,7 +96,7 @@ describe('Your profile: what it says', () => {
 
   it('reads exactly as screen 7 does: the same summary, from the same catalogue', () => {
     const [meet, find] = privateRows(state({ lookingToMeet: ['meet_students_early_career', 'meet_founders_owners'], hopingToFind: ['find_customers', 'find_cofounder'], findSpecific: null }));
-    expect(meet.lines).toEqual([answerSummary(questionFor('q1')!, { ...ANSWERS, lookingToMeet: ['meet_students_early_career', 'meet_founders_owners'] })]);
+    expect(meet.lines.join(' · ')).toEqual(answerSummary(questionFor('q1')!, { ...ANSWERS, lookingToMeet: ['meet_students_early_career', 'meet_founders_owners'] }));
     expect(find.lines).toEqual([answerSummary(questionFor('q2')!, { ...ANSWERS, hopingToFind: ['find_customers', 'find_cofounder'] })]);
     // Never the matcher's wording for them.
     expect(JSON.stringify(privateRows(state({ lookingToMeet: ['meet_students_early_career'] })))).not.toMatch(/interns|recent graduates/);
@@ -103,7 +104,9 @@ describe('Your profile: what it says', () => {
 
   // Fix round 1 (M-2): the profile form shows the same answers, by the same rule, for what you can offer too.
   it('answerLines: a question\'s answers as you gave them, the specific wish on its own line, and nothing for none', () => {
-    expect(answerLines('q1', ANSWERS)).toEqual(['Investors · “bakers who sell abroad”']);
+    expect(answerLines('q1', ANSWERS)).toEqual(['“bakers who sell abroad”', 'Investors']);
+    expect(answerLines('q1', { ...ANSWERS, lookingToMeet: [], meetOther: 'potters in Porto' })).toEqual(['“potters in Porto”']);
+    expect(answerLines('q1', { ...ANSWERS, meetOther: null })).toEqual(['Investors']);
     expect(answerLines('q2', ANSWERS)).toEqual(['Raising funding', '“A lead investor for a seed round”']);
     expect(answerLines('q3', { ...ANSWERS, canOffer: ['offer_advice_mentoring', 'offer_other'], offerOther: ' bread classes ' }))
       .toEqual([answerSummary(questionFor('q3')!, { ...ANSWERS, canOffer: ['offer_advice_mentoring', 'offer_other'], offerOther: ' bread classes ' })]);
@@ -118,8 +121,10 @@ describe('Your profile: what it says', () => {
   it('says so when a question is not answered, or there is no time zone, and never falls back to anything else', () => {
     expect(privateRows(state({ lookingToMeet: [], meetOther: null, hopingToFind: [], findSpecific: '   ' }, null)).map((r) => r.lines))
       .toEqual([[], [], []]);
-    // "Something else" with no words says nothing more than the label.
-    expect(privateRows(state({ lookingToMeet: ['meet_other'], meetOther: '  ' }))[0].lines).toEqual([shortLabelFor(ONBOARDING_V2_MEET, 'meet_other')]);
+    // "Something else" with no words says nothing more than the label (Q3).
+    expect(answerLines('q3', { ...ANSWERS, canOffer: ['offer_other'], offerOther: '  ' })).toEqual([shortLabelFor(ONBOARDING_V2_OFFER, 'offer_other')]);
+    // Q1's old "Something else" tick with no words is no answer: it says nothing (27 Nov 2026).
+    expect(privateRows(state({ lookingToMeet: ['meet_other'], meetOther: '  ' }))[0].lines).toEqual([]);
   });
 
   it('the LinkedIn card shows only while there is no LinkedIn on the card', () => {

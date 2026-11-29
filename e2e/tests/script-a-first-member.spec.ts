@@ -77,11 +77,12 @@ test('Script A: a first-time employee onboards, finds a member, sends, accepts a
 
   await test.step('01 an employee picks several answers on every question, never "Something else"', async () => {
     const somethingElse = () => page.getByRole('checkbox', { name: "Something else. I'd like to say it in my own words.", exact: true });
-    await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Select all that apply.', { exact: true })).toBeVisible();
+    // Q1 opens with the member's own words since 27 Nov 2026; the ticks under them are optional, and none is "Something else".
+    await expect(heading(page, 'Who would you like to meet, and why?')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Or tick what fits (optional)', { exact: true })).toBeVisible();
     await tick(page, 'I would like to meet managers and leaders in companies and organisations.');
     await tick(page, 'I would like to meet people who are hiring.');
-    await expect(somethingElse()).toHaveAttribute('aria-checked', 'false');
+    await expect(somethingElse()).toHaveCount(0);
     await press(page, button(page, 'Continue'));
     await expect(heading(page, 'What are you hoping to find?')).toBeVisible();
     await tick(page, 'I am looking for a new job or my next career step.');

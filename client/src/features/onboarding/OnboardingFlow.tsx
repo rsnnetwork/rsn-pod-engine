@@ -13,7 +13,7 @@
 // finished: one part, saved through confirm, then back to where they came
 // from. It saves no drafts, so Cancel leaves nothing behind.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isLocationComplete, type OnboardingV2Answers, type OnboardingV2State, type OnboardingV2Step } from '@rsn/shared';
 import { Button } from '@/components/ui/Button';
@@ -32,7 +32,7 @@ import { useProfileForm } from './useProfileForm';
 import { useConfirm, useConnectLinkedin, useOnboardingV2State, useSaveDraft, useSkipLinkedin } from './useOnboardingV2';
 import {
   LANDED, PROFILE, confirmBody, confirmProblem, draftPatch, editAction, firstIncomplete, guessedSelf, marksFromLinkedin, problemMessage,
-  questionFor, questionProblem, stepAfter, stepBefore, tourOpensAfterConfirm, withKeys, withoutUnconfirmedPicks,
+  questionFor, questionProblem, saidByTheWords, stepAfter, stepBefore, tourOpensAfterConfirm, withKeys, withoutUnconfirmedPicks,
   type ConfirmProblem, type DraftPatch, type Question, type QuestionStepKey,
 } from './flow';
 
@@ -86,7 +86,9 @@ function Flow({ state }: { state: OnboardingV2State }) {
   const [selfTouched, setSelfTouched] = useState(false);
   // The picks LinkedIn made on Q4, marked (a line, a note on each tile) until they move on from the question or choose email.
   const [guessApplied, setGuessApplied] = useState<readonly string[]>([]);
-  const ownWordsRef = useRef<HTMLInputElement>(null);
+  // The words box of the question on screen: an input on Q2 to Q4, Q1's text area.
+  const ownWordsBox = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const ownWordsRef = useCallback((el: HTMLInputElement | HTMLTextAreaElement | null) => { ownWordsBox.current = el; }, []);
   const steps = useFlowSteps(state, answers);
   const { edit, screen } = steps;
   // Sent here by the gate only for where they are based (30 Oct review, 1.2): a finished member with no location, or
@@ -121,7 +123,8 @@ function Flow({ state }: { state: OnboardingV2State }) {
   const goToOpen = (step: QuestionStepKey, from?: 'profile') => {
     go(step, from);
     const question = questionFor(step)!;
-    if (questionProblem(question, answers) === 'own-words') setOwnWordsError(question.ownWordsMissing);
+    const problem = questionProblem(question, answers);
+    if (problem && saidByTheWords(question, problem)) setOwnWordsError(problemMessage(question, problem));
   };
 
   // A draft that does not land costs the member nothing: the answers are still on screen, and confirm
@@ -174,12 +177,15 @@ function Flow({ state }: { state: OnboardingV2State }) {
     }
   };
 
-  /** Whether a question can be left. When it cannot, it says why: missing words by their box, the rest under the options. */
+  /**
+   * Whether a question can be left. When it cannot, it says why: missing words by their box (Q1 with neither words nor
+   * ticks too, since its box comes first), the rest under the options.
+   */
   const canLeave = (question: Question): boolean => {
     const problem = questionProblem(question, answers);
-    if (problem === 'own-words') {
+    if (problem && saidByTheWords(question, problem)) {
       setOwnWordsError(problemMessage(question, problem));
-      ownWordsRef.current?.focus();
+      ownWordsBox.current?.focus();
     } else if (problem) {
       setListError(problemMessage(question, problem));
     }

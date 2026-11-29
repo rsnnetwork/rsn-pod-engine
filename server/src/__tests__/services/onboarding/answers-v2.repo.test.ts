@@ -100,7 +100,8 @@ describe('getState', () => {
       self_kinds: ['self_specialist'],
     });
     expect(s.answers).toEqual({
-      lookingToMeet: ['meet_investors', 'meet_other'], meetOther: 'bakers in Vienna',
+      // "Something else" is no tick since 27 Nov: the words are Q1's own, and the old tick is left out.
+      lookingToMeet: ['meet_investors'], meetOther: 'bakers in Vienna',
       hopingToFind: ['find_funding'], findOther: null, findSpecific: 'a seed lead',
       canOffer: ['offer_other'], offerOther: 'Japanese lessons',
       selfKinds: ['self_specialist'], selfOther: null,
@@ -159,13 +160,34 @@ describe('getState', () => {
     expect(JSON.stringify(s.answers)).not.toMatch(/savedAt/);
   });
 
-  it('words are only shown with the option they belong to', async () => {
+  it("Q2 to Q4's words are only shown with the option they belong to; Q1's stand on their own", async () => {
     const s = await answer({
       onboarding_status: 'completed', onboarding_version: 2,
-      looking_to_meet: ['meet_investors'], meet_other: 'left over',
+      looking_to_meet: ['meet_investors'], meet_other: 'bakers in Vienna',
+      hoping_to_find: ['find_funding'], find_other: 'left over', can_offer: ['offer_investment'], self_kinds: ['self_investor'],
+    });
+    expect(s.answers.meetOther).toBe('bakers in Vienna');
+    expect(s.answers.findOther).toBeNull();
+  });
+
+  // 27 Nov 2026: Q1 answered with words alone, no tick.
+  it('a v2 member who answered Q1 with words alone sees their words, and nothing mapped from v1', async () => {
+    const words = 'Founders of food or farming start-ups in the Nordics who are about to raise their first round.';
+    const s = await answer({
+      onboarding_status: 'completed', onboarding_version: 2,
+      looking_to_meet: [], meet_other: words,
       hoping_to_find: ['find_funding'], can_offer: ['offer_investment'], self_kinds: ['self_investor'],
     });
-    expect(s.answers.meetOther).toBeNull();
+    expect(s.answers.lookingToMeet).toEqual([]);
+    expect(s.answers.meetOther).toBe(words);
+    expect(s.prefilledFromV1).toBe(false);
+  });
+
+  it('a draft with words alone is what Q1 shows, and an old "Something else" tick in a draft is left out', async () => {
+    const s = await answer({ onboarding_status: 'in_progress', draft: { lookingToMeet: [], meetOther: 'bakers', step: 'q2' } });
+    expect(s.answers).toMatchObject({ lookingToMeet: [], meetOther: 'bakers' });
+    const old = await answer({ onboarding_status: 'in_progress', draft: { lookingToMeet: ['meet_other', 'meet_hiring'], meetOther: 'potters' } });
+    expect(old.answers).toMatchObject({ lookingToMeet: ['meet_hiring'], meetOther: 'potters' });
   });
 
   it('reads only the v2 draft, never a v1 draft beside it', async () => {
@@ -337,7 +359,8 @@ describe('confirm', () => {
   it('stores the keys, the words and the version', async () => {
     await confirm('u-1', FULL);
     const { sql, value } = update();
-    expect(value('looking_to_meet')).toEqual(['meet_investors', 'meet_other']);
+    // The old "Something else" tick is not stored: the words are (27 Nov 2026).
+    expect(value('looking_to_meet')).toEqual(['meet_investors']);
     expect(value('meet_other')).toBe('bakers in Vienna');
     expect(value('hoping_to_find')).toEqual(['find_funding', 'find_friends_conversations']);
     expect(value('find_specific')).toBe('a lead for my seed round');
@@ -363,6 +386,42 @@ describe('confirm', () => {
     for (const text of [wants, intent, offers]) expect(text).not.toMatch(/friends|conversations/);
     expect(roles.map(t => normalizeDesignation(t))).toContain('founder');
     expect(value('reasons_to_connect')).toEqual(['Raising funding']);
+  });
+
+  // 27 Nov 2026 (Stefan): the member's own words are Q1's answer, and they drive matching, with or without a tick.
+  describe("Q1's own words", () => {
+    const withWords = (meet: Record<string, unknown>) => confirm('u-1', confirmSchemaV2.parse({ ...FULL_ANSWERS, ...meet }));
+
+    it('words alone: stored as typed, and they are the whole of the want text and of who the live matcher looks for', async () => {
+      const words = 'Founders of food or farming start-ups in the Nordics who are about to raise their first round. I can share how I raised mine.';
+      await withWords({ lookingToMeet: [], meetOther: words });
+      const { value } = update();
+      expect(value('looking_to_meet')).toEqual([]);
+      expect(value('meet_other')).toBe(words);
+      expect(value('who_i_want_to_meet')).toBe(words);
+      const intent = JSON.parse(mockTx.mock.calls.find(c => /matching_intent/.test(c[0] as string))![1][1] as string);
+      expect(intent.desiredPeople).toEqual([words]);
+      // No tick asks for a kind: only Q2's "raise funding" (investors) does.
+      expect(intent.desiredDesignations).toEqual(['investor']);
+    });
+
+    it('all 500 characters reach the want text, uncut', async () => {
+      const words = `${'oat milk '.repeat(55)}abcde`.slice(0, 500);
+      expect(words.length).toBe(500);
+      await withWords({ lookingToMeet: [], meetOther: words });
+      expect(update().value('meet_other')).toBe(words);
+      expect(update().value('who_i_want_to_meet')).toBe(words);
+    });
+
+    it('with ticks too: their words come first, then what the ticks ask for', async () => {
+      await withWords({ lookingToMeet: ['meet_investors'], meetOther: 'seed investors in Oslo' });
+      expect(update().value('who_i_want_to_meet')).toBe(`seed investors in Oslo; ${MEET_V2_SIGNALS.meet_investors.wantText}`);
+    });
+
+    it('markup is stored as the text it is', async () => {
+      await withWords({ lookingToMeet: [], meetOther: '<script>alert(1)</script> bakers' });
+      expect(update().value('meet_other')).toBe('<script>alert(1)</script> bakers');
+    });
   });
 
   it('an offer of only friends and good conversations writes no offer text at all', async () => {

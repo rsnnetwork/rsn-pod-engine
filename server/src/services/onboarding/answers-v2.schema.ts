@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import {
   ONBOARDING_V2_MEET, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
-  ONBOARDING_V2_LIMITS as L, ONBOARDING_V2_STEPS,
+  ONBOARDING_V2_COPY, ONBOARDING_V2_LIMITS as L, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS, charCount,
 } from '@rsn/shared';
 import { canonicalTimeZone } from './time-zone';
 
@@ -30,13 +30,25 @@ const selfKey = z.enum(keysOf(ONBOARDING_V2_SELF), NOT_ON_THE_LIST);
  * becomes a space and runs of spaces become one, so "Vienna\nor Graz" keeps
  * both places for the place parser instead of becoming "Viennaor Graz".
  */
-const tidied = (max: number) =>
+const tidied = (max: number, count: (s: string) => number = s => s.length) =>
   z.string({ invalid_type_error: 'Type your answer as words.' })
     .transform(s => s.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim())
-    .refine(s => s.length <= max, { message: `Keep this under ${max} characters.` });
+    .refine(s => count(s) <= max, { message: `Keep this under ${max} characters.` });
 
 /** Typed text where empty means nothing given: it becomes null. */
 const line = (max: number) => tidied(max).transform(s => (s.length ? s : null)).nullable();
+
+/**
+ * Q1's own words (27 Nov 2026): up to 500 characters counted as code points, as users.meet_other (VARCHAR(500),
+ * migration 163) counts them, so an emoji or a letter of any script is one. Empty is nothing given.
+ */
+const meetWords = tidied(L.meetWordsMaxLen, charCount).transform(s => (s.length ? s : null)).nullable();
+
+/**
+ * Q1's ticks. "Something else" was one until 27 Nov; the words box replaced it, so a list that still carries it
+ * (answers saved before, a page opened before) is taken without it, and the words are kept.
+ */
+const meetTicks = () => uniqueKeys(meetKey).transform(v => v.filter(k => k !== ONBOARDING_V2_OTHER_KEYS.meet));
 
 /**
  * A profile field the member can empty (the shared contract, final review of
@@ -70,8 +82,8 @@ const timezone = z.string().max(200).nullable().transform((value, ctx) => {
 
 /** Saved as the member moves through the screens. No minimums yet, but never an unknown key. */
 export const draftSchemaV2 = z.object({
-  lookingToMeet: uniqueKeys(meetKey).optional(),
-  meetOther: line(L.otherMaxLen).optional(),
+  lookingToMeet: meetTicks().optional(),
+  meetOther: meetWords.optional(),
   hopingToFind: uniqueKeys(findKey).optional(),
   findOther: line(L.otherMaxLen).optional(),
   findSpecific: line(L.findSpecificMaxLen).optional(),
@@ -99,8 +111,8 @@ const profileSchema = z.object({
   useLinkedinPhoto: z.boolean().optional(),
 }).strict();
 
+/** Q2 to Q4: "Something else" ticked needs its words. Q1's words stand on their own (see confirmSchemaV2's check). */
 const OWN_WORDS = [
-  { keys: 'lookingToMeet', key: 'meet_other', text: 'meetOther', message: 'Tell us who you would like to meet.' },
   { keys: 'hopingToFind', key: 'find_other', text: 'findOther', message: 'Tell us what you are hoping to find.' },
   { keys: 'canOffer', key: 'offer_other', text: 'offerOther', message: 'Tell us what you can offer.' },
   { keys: 'selfKinds', key: 'self_other', text: 'selfOther', message: 'Tell us how you would describe yourself.' },
@@ -108,8 +120,9 @@ const OWN_WORDS = [
 
 /** The finished set, sent whole, so confirming never depends on whether a draft save landed. */
 export const confirmSchemaV2 = z.object({
-  lookingToMeet: uniqueKeys(meetKey).refine(v => v.length >= L.meetMin, atLeastOne),
-  meetOther: line(L.otherMaxLen).optional().default(null),
+  // At least a tick or the words: the first check below.
+  lookingToMeet: meetTicks(),
+  meetOther: meetWords.optional().default(null),
   hopingToFind: uniqueKeys(findKey).refine(v => v.length >= L.findMin, atLeastOne),
   findOther: line(L.otherMaxLen).optional().default(null),
   findSpecific: line(L.findSpecificMaxLen).optional().default(null),
@@ -121,18 +134,21 @@ export const confirmSchemaV2 = z.object({
   // "Where are you based?" (30 Oct review, 1.2).
   profile: profileSchema.optional(),
 }).strict()
-  // "Something else" with no words says nothing at all.
   .superRefine((d, ctx) => {
+    // Q1 is answered by the member's own words, a tick, or both (27 Nov 2026). Said under the words box.
+    if (d.lookingToMeet.length < L.meetMin && !d.meetOther) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['meetOther'], message: ONBOARDING_V2_COPY.meet.missing });
+    }
+    // "Something else" with no words says nothing at all.
     for (const o of OWN_WORDS) {
       if ((d[o.keys] as readonly string[]).includes(o.key) && !d[o.text]) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: [o.text], message: o.message });
       }
     }
   })
-  // Words left in a box whose option was unticked are not an answer.
+  // Words left in a box whose option was unticked are not an answer. Q1's words have no option: they are kept.
   .transform(d => ({
     ...d,
-    meetOther: d.lookingToMeet.includes('meet_other') ? d.meetOther : null,
     findOther: d.hopingToFind.includes('find_other') ? d.findOther : null,
     offerOther: d.canOffer.includes('offer_other') ? d.offerOther : null,
     selfOther: d.selfKinds.includes('self_other') ? d.selfOther : null,

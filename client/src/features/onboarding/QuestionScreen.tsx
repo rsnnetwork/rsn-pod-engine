@@ -2,10 +2,10 @@
 // they are going through. A single question opened from edit mode has no
 // progress to show.
 
-import { useId, type ReactNode, type Ref } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { OnboardingV2Answers } from '@rsn/shared';
 import OnboardingShell from './OnboardingShell';
-import QuestionStep from './QuestionStep';
+import QuestionStep, { type OwnWordsRef } from './QuestionStep';
 import { QUESTIONS, type Question } from './flow';
 
 interface Props {
@@ -14,14 +14,14 @@ interface Props {
   onChange: (next: OnboardingV2Answers) => void;
   ownWordsError: string | null;
   listError: string | null;
-  ownWordsRef: Ref<HTMLInputElement>;
+  ownWordsRef: OwnWordsRef;
   fromLinkedin: readonly string[];
   showProgress: boolean;
   footer: ReactNode;
 }
 
 export default function QuestionScreen({ question, showProgress, footer, ...body }: Props) {
-  // The helper line ("Select all that apply.") describes the options, so they point at it.
+  // The helper line ("Select all that apply.") describes the options, so they point at it; on Q1, the words box.
   const hintId = useId();
   return (
     <OnboardingShell

@@ -11,8 +11,8 @@
 // words are below, verbatim.
 
 import {
-  ONBOARDING_V2_MEET, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
-  ONBOARDING_V2_COPY, ONBOARDING_V2_LIMITS, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS, isCountryOnly, shortLabelFor,
+  ONBOARDING_V2_MEET_TICKS, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
+  ONBOARDING_V2_COPY, charCount, ONBOARDING_V2_LIMITS, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS, isCountryOnly, shortLabelFor,
   type OnboardingOption, type OnboardingV2Answers, type OnboardingV2ConfirmRequest,
   type OnboardingV2LinkedinStatus, type OnboardingV2ProfileInput, type OnboardingV2State, type OnboardingV2Step,
 } from '@rsn/shared';
@@ -100,6 +100,12 @@ export interface Question {
   ownWordsMissing: string;
   /** Only the member sees these answers (screen 7 marks them). */
   onlyYou: boolean;
+  /**
+   * Q1 since 27 Nov 2026 (Stefan: "write WHOM I want to meet"): the member's own words first, in a box under the
+   * title, and the ticks optional under them. The words are an answer with or without a tick, and "Something else"
+   * is no tick. Null on Q2 to Q4, whose words belong to their "Something else".
+   */
+  wordsFirst: { placeholder: string; ticks: string } | null;
 }
 
 const L = ONBOARDING_V2_LIMITS;
@@ -108,28 +114,51 @@ const C = ONBOARDING_V2_COPY;
 export const QUESTIONS: readonly Question[] = [
   {
     step: 'q1', number: 1, field: 'lookingToMeet', ownWordsField: 'meetOther', ownWordsKey: ONBOARDING_V2_OTHER_KEYS.meet,
-    title: C.meet.title, hint: C.meet.hint, options: ONBOARDING_V2_MEET,
-    ownWordsMissing: 'Tell us who you would like to meet.', onlyYou: true,
+    title: C.meet.title, hint: C.meet.hint, options: ONBOARDING_V2_MEET_TICKS,
+    ownWordsMissing: C.meet.missing, onlyYou: true,
+    wordsFirst: { placeholder: C.meet.placeholder, ticks: C.meet.ticks },
   },
   {
     step: 'q2', number: 2, field: 'hopingToFind', ownWordsField: 'findOther', ownWordsKey: ONBOARDING_V2_OTHER_KEYS.find,
     title: C.find.title, hint: C.find.hint, options: ONBOARDING_V2_FIND,
-    ownWordsMissing: 'Tell us what you are hoping to find.', onlyYou: true,
+    ownWordsMissing: 'Tell us what you are hoping to find.', onlyYou: true, wordsFirst: null,
   },
   {
     step: 'q3', number: 3, field: 'canOffer', ownWordsField: 'offerOther', ownWordsKey: ONBOARDING_V2_OTHER_KEYS.offer,
     title: C.offer.title, hint: C.offer.hint, options: ONBOARDING_V2_OFFER,
-    ownWordsMissing: 'Tell us what you can offer.', onlyYou: false,
+    ownWordsMissing: 'Tell us what you can offer.', onlyYou: false, wordsFirst: null,
   },
   {
     step: 'q4', number: 4, field: 'selfKinds', ownWordsField: 'selfOther', ownWordsKey: ONBOARDING_V2_OTHER_KEYS.self,
     title: C.self.title, hint: C.self.hint, options: ONBOARDING_V2_SELF,
-    ownWordsMissing: 'Tell us how you would describe yourself.', onlyYou: false,
+    ownWordsMissing: 'Tell us how you would describe yourself.', onlyYou: false, wordsFirst: null,
   },
 ];
 
-/** The "Something else" box of every question. */
+/** The "Something else" box of Q2 to Q4. */
 export const OWN_WORDS_MAX = L.otherMaxLen;
+
+/** Q1's own words: the most they hold, and from how many the counter shows (near the limit), both in code points. */
+export const MEET_WORDS = { max: L.meetWordsMaxLen, countFrom: 400 } as const;
+
+/** Q1's ticks without "Something else", which answers saved before 27 Nov 2026 may still hold. */
+const meetTicks = (keys: readonly string[]): OnboardingV2Answers['lookingToMeet'] =>
+  keys.filter(k => k !== ONBOARDING_V2_OTHER_KEYS.meet) as OnboardingV2Answers['lookingToMeet'];
+
+/**
+ * Q1's words as typed or pasted, cut at the limit. Counted as code points, as the server and the database count
+ * them, so an emoji or a letter of any script is one character and a cut never leaves half an emoji.
+ */
+export function withMeetWords(a: OnboardingV2Answers, text: string): OnboardingV2Answers {
+  const kept = charCount(text) > MEET_WORDS.max ? Array.from(text).slice(0, MEET_WORDS.max).join('') : text;
+  return { ...a, meetOther: kept };
+}
+
+/** Q1's counter, "430/500", once the words are near the limit; null before. */
+export function meetWordsCount(text: string): string | null {
+  const n = charCount(text);
+  return n >= MEET_WORDS.countFrom ? `${n}/${MEET_WORDS.max}` : null;
+}
 
 /** Screen 4's optional box, with the brief's example as its placeholder. */
 export const SPECIFIC = {
@@ -149,9 +178,13 @@ const tidy = (v: string | null | undefined): string | null => {
 
 const keysOf = (q: Question, a: OnboardingV2Answers): readonly string[] => a[q.field];
 
-/** Why a question cannot be left yet, or null when it can. Every question takes all the answers that apply. */
+/**
+ * Why a question cannot be left yet, or null when it can. Every question takes all the answers that apply. Q1 is
+ * answered by its words, a tick, or both; with neither it is 'empty'.
+ */
 export function questionProblem(q: Question, a: OnboardingV2Answers): 'empty' | 'own-words' | null {
   const keys = keysOf(q, a);
+  if (q.wordsFirst) return meetTicks(keys).length || tidy(a[q.ownWordsField]) ? null : 'empty';
   if (!keys.length) return 'empty';
   if (keys.includes(q.ownWordsKey) && !tidy(a[q.ownWordsField])) return 'own-words';
   return null;
@@ -160,9 +193,14 @@ export function questionProblem(q: Question, a: OnboardingV2Answers): 'empty' | 
 /** The server's sentence for a question left with nothing ticked. */
 export const ANSWER_NEEDED = 'Select at least one answer.';
 
-/** Why a question cannot be left, as the member is told it: the server's own sentences. */
+/** Why a question cannot be left, as the member is told it: the server's own sentences. Q1's is about its words. */
 export function problemMessage(q: Question, problem: 'empty' | 'own-words'): string {
-  return problem === 'empty' ? ANSWER_NEEDED : q.ownWordsMissing;
+  return problem === 'empty' && !q.wordsFirst ? ANSWER_NEEDED : q.ownWordsMissing;
+}
+
+/** Whether a problem is said under the words box (and the box takes the focus) rather than under the ticks. */
+export function saidByTheWords(q: Question, problem: 'empty' | 'own-words' | null): boolean {
+  return problem === 'own-words' || (problem === 'empty' && !!q.wordsFirst);
 }
 
 /** The first question still open, in order, leaving out `skip`; null when every answer is there. */
@@ -335,8 +373,9 @@ const ownWords = (keys: readonly string[], key: string, text: string | null): st
 export function confirmBody(a: OnboardingV2Answers, profile?: OnboardingV2ProfileInput): OnboardingV2ConfirmRequest {
   const O = ONBOARDING_V2_OTHER_KEYS;
   return {
-    lookingToMeet: [...a.lookingToMeet],
-    meetOther: ownWords(a.lookingToMeet, O.meet, a.meetOther),
+    // Q1's words are its own answer, with or without a tick (27 Nov 2026).
+    lookingToMeet: meetTicks(a.lookingToMeet),
+    meetOther: tidy(a.meetOther),
     hopingToFind: [...a.hopingToFind],
     findOther: ownWords(a.hopingToFind, O.find, a.findOther),
     findSpecific: tidy(a.findSpecific),
@@ -398,7 +437,7 @@ export type DraftPatch = Partial<OnboardingV2Answers> & { step: OnboardingV2Step
 export function draftPatch(q: Question, a: OnboardingV2Answers, step: OnboardingV2Step): DraftPatch {
   const O = ONBOARDING_V2_OTHER_KEYS;
   switch (q.step) {
-    case 'q1': return { lookingToMeet: [...a.lookingToMeet], meetOther: ownWords(a.lookingToMeet, O.meet, a.meetOther), step };
+    case 'q1': return { lookingToMeet: meetTicks(a.lookingToMeet), meetOther: tidy(a.meetOther), step };
     case 'q2': return {
       hopingToFind: [...a.hopingToFind], findOther: ownWords(a.hopingToFind, O.find, a.findOther),
       findSpecific: tidy(a.findSpecific), step,
@@ -425,12 +464,25 @@ export function profileValue(
   return fromLinkedin ? { value: fromLinkedin, fromLinkedin: true } : { value: '', fromLinkedin: false };
 }
 
-/** "Your answers": the short labels of what they ticked, their own words in place of "Something else". */
-export function answerSummary(q: Question, a: OnboardingV2Answers): string {
+/**
+ * A question's answers as lines: the short labels of what they ticked, their own words in quotes in place of
+ * "Something else". Q1's words come first, on a line of their own, then its ticks (27 Nov 2026).
+ */
+export function answerLinesOf(q: Question, a: OnboardingV2Answers): string[] {
   const words = tidy(a[q.ownWordsField]);
-  return keysOf(q, a)
+  if (q.wordsFirst) {
+    const ticks = meetTicks(keysOf(q, a)).map(k => shortLabelFor(q.options, k)).join(' · ');
+    return [...(words ? [`“${words}”`] : []), ...(ticks ? [ticks] : [])];
+  }
+  const line = keysOf(q, a)
     .map(k => (k === q.ownWordsKey && words ? `“${words}”` : shortLabelFor(q.options, k)))
     .join(' · ');
+  return line ? [line] : [];
+}
+
+/** "Your answers": a question's answers on one line. */
+export function answerSummary(q: Question, a: OnboardingV2Answers): string {
+  return answerLinesOf(q, a).join(' · ');
 }
 
 /** A calm line for each LinkedIn outcome that leaves something to type. Nothing when it all came through. */

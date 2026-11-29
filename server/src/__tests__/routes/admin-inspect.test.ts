@@ -324,7 +324,8 @@ describe('GET /users/:id/onboarding', () => {
       });
       expect(data.answers).toEqual({
         version: 2,
-        lookingToMeet: ['meet_investors', 'meet_other'], meetOther: 'bakers in Vienna',
+        // "Something else" is no Q1 tick since 27 Nov 2026: the words are Q1's own, shown on their own.
+        lookingToMeet: ['meet_investors'], meetOther: 'bakers in Vienna',
         hopingToFind: ['find_funding'], findOther: null, findSpecific: 'a seed lead',
         canOffer: ['offer_advice_mentoring'], offerOther: null,
         selfKinds: ['self_founder_owner'], selfOther: null,

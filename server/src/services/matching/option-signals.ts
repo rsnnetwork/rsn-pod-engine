@@ -335,12 +335,15 @@ const words = (s: string | null | undefined): string | null => {
   return t.length ? t : null;
 };
 
-/** Who they want to meet, as want text: the ticked kinds, then their own words. */
+/**
+ * Who they want to meet, as want text: their own words first, whole, then what the ticked kinds ask for. Since
+ * 27 Nov 2026 the words are Q1's answer with or without a tick (Stefan: "write WHOM I want to meet"), so a member who
+ * only wrote is matched on exactly what they wrote.
+ */
 export function wantTextV2(keys: MeetV2Key[], meetOther: string | null): string {
+  const own = words(meetOther);
   const parts = keys.filter(isFixedMeet).map(k => MEET_V2_SIGNALS[k].wantText);
-  const own = keys.includes('meet_other') ? words(meetOther) : null;
-  if (own) parts.push(own);
-  return parts.join('; ');
+  return (own ? [own, ...parts] : parts).join('; ');
 }
 
 /** What they hope to find, as intent text, or null when it names nothing. */

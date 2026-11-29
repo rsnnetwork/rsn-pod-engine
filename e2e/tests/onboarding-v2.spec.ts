@@ -26,6 +26,10 @@ import { expectReachable, tapReachable } from '../helpers/viewport-fit';
 const PHONE = { width: 390, height: 844 };
 const ZONE = 'Europe/Berlin';
 const ALL_THAT_APPLY = 'Select all that apply.';
+// 27 Nov 2026 (Stefan): Q1 opens with the member's own words, under the title; its ticks are optional, under them.
+const Q1 = 'Who would you like to meet, and why?';
+const Q1_HINT = 'Say it in your own words. The more specific you are, the better we can match you.';
+const Q1_MISSING = 'Tell us who you would like to meet, or tick what fits.';
 const PICKED_LINE = "We picked these from your LinkedIn. Change them if they're wrong.";
 const FROM_LINKEDIN = 'From LinkedIn';
 // On the local stack there is no ScrapingDog key, so a LinkedIn lookup costs nothing and ends with nothing found.
@@ -202,7 +206,7 @@ async function throughWelcome(page: Page) {
 
 /** Q1 to Q4 with one plain answer each, ending on screen 7. */
 async function throughQuestions(page: Page, q4 = 'I am a founder or business owner.') {
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await tick(page, 'I would like to meet investors.');
   await press(page, 'Continue');
   await expect(heading(page, 'What are you hoping to find?')).toBeVisible();
@@ -256,27 +260,26 @@ test('continue with email: the brief\'s words, own words for Q1, a specific wish
   await expect(button(page, 'Continue with LinkedIn')).toBeVisible();
   await press(page, 'Continue with email');
 
-  // Q1: "Something else" opens a box whose words are required.
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  // Q1: the member's own words first, in a box named by the question; the ticks are optional, and none is "Something else".
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('1 of 4', { exact: true })).toBeVisible();
-  await expect(page.getByText(ALL_THAT_APPLY, { exact: true })).toBeVisible();
-  // The options are described by that line, so a screen reader says it with them.
-  const describedBy = (await page.getByRole('group', { name: 'Who would you like to meet?' }).getAttribute('aria-describedby')) ?? '';
-  await expect(page.locator(`[id="${describedBy.split(' ')[0]}"]`)).toHaveText(ALL_THAT_APPLY);
-  // Nothing ticked: Continue reads as unavailable, and pressing it says why rather than doing nothing.
+  await expect(page.getByText(Q1_HINT, { exact: true })).toBeVisible();
+  const own = page.getByLabel(Q1, { exact: true });
+  await expect(own).toBeVisible();
+  // The box is described by the helper line, so a screen reader says it with it.
+  const describedBy = (await own.getAttribute('aria-describedby')) ?? '';
+  await expect(page.locator(`[id="${describedBy.split(' ')[0]}"]`)).toHaveText(Q1_HINT);
+  await expect(page.getByText('Or tick what fits (optional)', { exact: true })).toBeVisible();
+  await expect(tile(page, "Something else. I'd like to say it in my own words.")).toHaveCount(0);
+  // Neither words nor a tick: Continue reads as unavailable, and pressing it says why, under the box, rather than doing nothing.
   await expect(button(page, 'Continue')).toHaveAttribute('aria-disabled', 'true');
   await press(page, 'Continue');
-  await expect(page.getByText('Select at least one answer.', { exact: true })).toBeVisible();
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible();
-  await tick(page, 'I would like to meet investors.', "Something else. I'd like to say it in my own words.");
-  await expect(page.getByText('Select at least one answer.', { exact: true })).toHaveCount(0);
-  const own = page.getByLabel('In your own words');
-  await expect(own).toBeVisible();
-  await expect(own).toHaveAttribute('maxlength', '120');
-  await press(page, 'Continue');
-  await expect(page.getByText('Tell us who you would like to meet.', { exact: true })).toBeVisible();
+  await expect(page.getByText(Q1_MISSING, { exact: true })).toBeVisible();
   await expect(own).toBeFocused();
+  await expect(heading(page, Q1)).toBeVisible();
   await own.fill('bakers who sell abroad');
+  await expect(page.getByText(Q1_MISSING, { exact: true })).toHaveCount(0);
+  await tick(page, 'I would like to meet investors.');
   await press(page, 'Continue');
 
   // Q2, with its optional box and the brief's example as the placeholder.
@@ -309,7 +312,7 @@ test('continue with email: the brief\'s words, own words for Q1, a specific wish
   await expect(page.getByTestId('answer-q2').getByText('Only you see this')).toBeVisible();
   await expect(page.getByTestId('answer-q3').getByText('Only you see this')).toHaveCount(0);
   await expect(page.getByTestId('answer-q4').getByText('Only you see this')).toHaveCount(0);
-  await expect(page.getByTestId('answer-q1')).toContainText('Investors · “bakers who sell abroad”');
+  await expect(page.getByTestId('answer-q1')).toContainText('“bakers who sell abroad” · Investors');
   await expect(page.getByTestId('answer-q2')).toContainText('“A lead investor for a seed round”');
   // An email sign-up is asked for LinkedIn, and can leave it for later.
   await expect(page.getByText('Add your LinkedIn profile so people can learn more about you. You can do this later.', { exact: true })).toBeVisible();
@@ -342,7 +345,7 @@ test('continue with email: the brief\'s words, own words for Q1, a specific wish
   )).rows[0];
   expect(row).toMatchObject({
     onboarding_status: 'completed', onboarding_version: 2,
-    looking_to_meet: ['meet_investors', 'meet_other'], meet_other: 'bakers who sell abroad',
+    looking_to_meet: ['meet_investors'], meet_other: 'bakers who sell abroad',
     hoping_to_find: ['find_funding'], find_specific: 'A lead investor for a seed round',
     can_offer: ['offer_advice_mentoring', 'offer_introductions'], self_kinds: ['self_founder_owner'],
     job_title: 'Head baker', company: 'Crumb', industry: 'Food and drink', timezone: ZONE,
@@ -393,7 +396,7 @@ test('continue with LinkedIn: the link from the join form is in the box, the loo
   await press(page, 'Continue');
   await expect(button(page, 'Continue with email')).toBeDisabled();
   // It moves on while the lookup runs.
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await page.unroute('**/api/onboarding/v2/linkedin');
   await throughQuestions(page);
 
@@ -439,7 +442,7 @@ test('LinkedIn found: details filled in and marked, Q4 picked from the role and 
   await throughWelcome(page);
   await press(page, 'Continue with LinkedIn');
   await press(page, 'Continue');
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await tick(page, 'I would like to meet investors.');
   await press(page, 'Continue');
   await tick(page, 'I am looking to raise funding.');
@@ -509,7 +512,7 @@ for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     await throughWelcome(page);
     await press(page, 'Continue with LinkedIn');
     await press(page, 'Continue');
-    await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+    await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
     await tick(page, 'I would like to meet investors.');
     await press(page, 'Continue');
     await tick(page, 'I am looking to raise funding.');
@@ -587,7 +590,7 @@ test('choosing email after LinkedIn had picked the answers leaves Q4 with no lin
   await throughWelcome(page);
   await press(page, 'Continue with LinkedIn');
   await press(page, 'Continue');
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await tick(page, 'I would like to meet investors.');
   await press(page, 'Continue');
   await tick(page, 'I am looking to raise funding.');
@@ -599,7 +602,7 @@ test('choosing email after LinkedIn had picked the answers leaves Q4 with no lin
   await expect(page.getByText(FROM_LINKEDIN, { exact: true })).toHaveCount(2);
 
   // Back, all the way to screen 2 (Q4 was never confirmed: no Continue on it), and "Continue with email" instead.
-  for (const title of ['What can you offer others?', 'What are you hoping to find?', 'Who would you like to meet?']) {
+  for (const title of ['What can you offer others?', 'What are you hoping to find?', Q1]) {
     await press(page, 'Back');
     await expect(heading(page, title)).toBeVisible();
   }
@@ -608,7 +611,7 @@ test('choosing email after LinkedIn had picked the answers leaves Q4 with no lin
   await press(page, 'Continue with email');
 
   // What they answered on Q1 to Q3 is still there; on Q4 nothing is ticked for them and LinkedIn is not mentioned.
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await expect(tile(page, 'I would like to meet investors.')).toHaveAttribute('aria-checked', 'true');
   await press(page, 'Continue');
   await expect(tile(page, 'I am looking to raise funding.')).toHaveAttribute('aria-checked', 'true');
@@ -723,7 +726,7 @@ test('continue with email means no LinkedIn, even for a member LinkedIn already 
 
   await throughWelcome(page);
   await press(page, 'Continue with email');
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await tick(page, 'I would like to meet investors.');
   await press(page, 'Continue');
   await tick(page, 'I am looking to raise funding.');
@@ -789,8 +792,8 @@ test('no limits: five answers on every question, one unticked, and Continue goes
   page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/onboarding/v2/confirm')) confirms.push(r.postDataJSON()); });
 
   // Q1: five of the eight answers, none of them "Something else", then one unticked.
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(ALL_THAT_APPLY, { exact: true })).toBeVisible();
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Or tick what fits (optional)', { exact: true })).toBeVisible();
   await tick(
     page, 'I would like to meet investors.', 'I would like to meet founders and business owners.',
     'I would like to meet freelancers and consultants.', 'I would like to meet students and people early in their career.',
@@ -887,9 +890,10 @@ test('an employee answers every question without "Something else", and the searc
   const somethingElse = () => tile(page, "Something else. I'd like to say it in my own words.");
 
   // A product manager at a large company: who they would meet, what they hope for, what they can give, who they are.
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   await tick(page, 'I would like to meet managers and leaders in companies and organisations.', 'I would like to meet people who are hiring.');
-  await expect(somethingElse()).toHaveAttribute('aria-checked', 'false');
+  // Q1 has no "Something else" since 27 Nov 2026: its words box is optional beside the ticks.
+  await expect(somethingElse()).toHaveCount(0);
   await press(page, 'Continue');
   await expect(heading(page, 'What are you hoping to find?')).toBeVisible();
   await tick(page, 'I am looking for a new job or my next career step.', 'I am looking for advice, mentoring or to learn from others.');
@@ -950,7 +954,7 @@ test('edit mode: a finished member changes one answer, saves, and is back where 
   }, to);
 
   await follow('/onboarding?edit=q1');
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+  await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
   // One question, theirs ticked, no progress bar, and Cancel beside Save.
   await expect(page.getByText('1 of 4', { exact: true })).toHaveCount(0);
   await expect(tile(page, 'I would like to meet investors.')).toHaveAttribute('aria-checked', 'true');
@@ -1008,9 +1012,9 @@ test('"Show me my matches" never sends what cannot be saved: it opens what is mi
   await press(page, 'Continue with email');
   await throughQuestions(page);
 
-  // From screen 7, Q1 gets "Something else" with no words, and they go Back without them.
-  await tapInView(page, page.getByRole('button', { name: 'Edit: Who would you like to meet?' }), 'Edit Q1');
-  await tick(page, "Something else. I'd like to say it in my own words.");
+  // From screen 7, Q1 is left with neither words nor a tick, and they go Back without answering it.
+  await tapInView(page, page.getByRole('button', { name: `Edit: ${Q1}` }), 'Edit Q1');
+  await tick(page, 'I would like to meet investors.');
   await press(page, 'Back');
   await expect(heading(page, "Here's how others will see you")).toBeVisible();
   await expect(page.getByTestId('answer-q1')).toContainText('This one still needs an answer.');
@@ -1022,10 +1026,10 @@ test('"Show me my matches" never sends what cannot be saved: it opens what is mi
   const confirms: unknown[] = [];
   page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/onboarding/v2/confirm')) confirms.push(r.postDataJSON()); });
   await press(page, 'Show me my matches');
-  await expect(heading(page, 'Who would you like to meet?')).toBeVisible();
-  await expect(page.getByText('Tell us who you would like to meet.', { exact: true })).toBeVisible();
+  await expect(heading(page, Q1)).toBeVisible();
+  await expect(page.getByText(Q1_MISSING, { exact: true })).toBeVisible();
   expect(confirms).toEqual([]);
-  await page.getByLabel('In your own words').fill('boat builders');
+  await page.getByLabel(Q1, { exact: true }).fill('boat builders');
   await press(page, 'Continue');
   await expect(heading(page, "Here's how others will see you")).toBeVisible();
   await press(page, 'Show me my matches');
@@ -1249,7 +1253,7 @@ for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     await expect(edit).toHaveAttribute('href', '/onboarding?edit=profile');
     await tapInView(page, edit, 'Edit answers');
     await expect(heading(page, "Here's how others will see you")).toBeVisible({ timeout: 30_000 });
-    for (const q of ['Who would you like to meet?', 'What are you hoping to find?', 'What can you offer others?', 'How would you describe yourself?']) {
+    for (const q of [Q1, 'What are you hoping to find?', 'What can you offer others?', 'How would you describe yourself?']) {
       await expect(page.getByRole('button', { name: `Edit: ${q}` })).toBeVisible();
     }
     await press(page, 'Save');
@@ -1414,7 +1418,7 @@ test('the whole flow works on a 360px phone: every button reachable and at least
   await noSidewaysScroll(page, 'profile');
   const finish = await expectReachable(page, button(page, 'Show me my matches'), '"Show me my matches" at 360px');
   expect(finish.height).toBeGreaterThanOrEqual(44);
-  for (const name of ['Edit: Who would you like to meet?', 'Change time zone']) {
+  for (const name of [`Edit: ${Q1}`, 'Change time zone']) {
     const control = page.getByRole('button', { name });
     await control.scrollIntoViewIfNeeded();
     const b = await expectReachable(page, control, name);
@@ -1434,7 +1438,7 @@ for (const width of [360, 390]) {
     const page = await openAs(me, '/onboarding', { width, height: 420 });
     await throughWelcome(page);
     await press(page, 'Continue with email');
-    await expect(heading(page, 'Who would you like to meet?')).toBeVisible({ timeout: 20_000 });
+    await expect(heading(page, Q1)).toBeVisible({ timeout: 20_000 });
     const scrollArea = page.getByTestId('onboarding-body');
     const RING = 2; // the focus ring is drawn outside the box
 

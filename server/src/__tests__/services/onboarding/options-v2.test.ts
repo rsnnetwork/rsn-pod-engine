@@ -15,15 +15,23 @@
 
 import {
   ONBOARDING_V2_MEET, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
-  ONBOARDING_V2_LIMITS, ONBOARDING_V2_COPY, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS,
+  ONBOARDING_V2_LIMITS, ONBOARDING_V2_COPY, ONBOARDING_V2_MEET_TICKS, charCount, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS,
   ONBOARDING_MEET, ONBOARDING_OFFERS, ONBOARDING_INTENTS,
 } from '@rsn/shared';
 
 const OWN_WORDS = "Something else. I'd like to say it in my own words.";
 
 describe('the four questions, verbatim', () => {
-  it('Q1 "Who would you like to meet?"', () => {
-    expect(ONBOARDING_V2_COPY.meet).toEqual({ title: 'Who would you like to meet?', hint: 'Select all that apply.' });
+  // 27 Nov 2026 (Stefan, on /onboarding?edit=q1: "too non specific"): Q1 asks who and why, in the member's own words,
+  // in a box under the title; the ticks are optional, under it.
+  it("Q1 \"Who would you like to meet, and why?\": the member's own words first, then the ticks", () => {
+    expect(ONBOARDING_V2_COPY.meet).toEqual({
+      title: 'Who would you like to meet, and why?',
+      hint: 'Say it in your own words. The more specific you are, the better we can match you.',
+      placeholder: 'e.g. Founders of food or farming start-ups in the Nordics who are about to raise their first round. I can share how I raised mine.',
+      ticks: 'Or tick what fits (optional)',
+      missing: 'Tell us who you would like to meet, or tick what fits.',
+    });
     expect(ONBOARDING_V2_MEET.map(o => [o.key, o.label])).toEqual([
       ['meet_founders_owners', 'I would like to meet founders and business owners.'],
       ['meet_investors', 'I would like to meet investors.'],
@@ -35,6 +43,9 @@ describe('the four questions, verbatim', () => {
       ['meet_hiring', 'I would like to meet people who are hiring.'],
       ['meet_other', OWN_WORDS],
     ]);
+    // "Something else" is no tick any more: the box above the ticks is the member's own words. The key stays in the
+    // catalogue, since answers saved before 27 Nov hold it.
+    expect(ONBOARDING_V2_MEET_TICKS.map(o => o.key)).toEqual(ONBOARDING_V2_MEET.map(o => o.key).filter(k => k !== 'meet_other'));
   });
 
   it('Q2 "What are you hoping to find?", with the optional specific line', () => {
@@ -113,6 +124,7 @@ describe('limits', () => {
       // Still read by the preview's screens until they drop their limit lines: each is the ceiling, so none binds.
       meetMax: 20, findMax: 20, selfMax: 20,
       otherMaxLen: 120,
+      meetWordsMaxLen: 500,
       findSpecificMaxLen: 300,
     });
   });
@@ -129,6 +141,17 @@ describe('limits', () => {
     expect(ONBOARDING_V2_FIND[ONBOARDING_V2_FIND.length - 1].key).toBe('find_other');
     expect(ONBOARDING_V2_OFFER[ONBOARDING_V2_OFFER.length - 1].key).toBe('offer_other');
     expect(ONBOARDING_V2_SELF[ONBOARDING_V2_SELF.length - 1].key).toBe('self_other');
+  });
+});
+
+describe('charCount', () => {
+  it('counts code points: a letter of any script or a simple emoji is one, a joined emoji is its parts', () => {
+    expect(charCount('')).toBe(0);
+    expect(charCount('bakers')).toBe(6);
+    expect(charCount('🧑‍🌾')).toBe(3);
+    expect(charCount('😀😀')).toBe(2);
+    expect(charCount('東京のパン屋')).toBe(6);
+    expect(charCount('مرحبا')).toBe(5);
   });
 });
 

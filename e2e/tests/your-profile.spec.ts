@@ -46,7 +46,8 @@ const OWNER = {
   meetWords: `private-meet-${run}`, findWords: `private-find-${run}`,
 };
 // "Only you see this" reads the answers by their short labels, as screen 7 does (final review, 21 Oct 2026).
-const OWNER_ANSWERS = [`Investors · “${OWNER.meetWords}”`, 'Raising funding', `“${OWNER.findWords}”`];
+// Q1's own words are a line of their own, before what was ticked (27 Nov 2026).
+const OWNER_ANSWERS = [`“${OWNER.meetWords}”`, 'Investors', 'Raising funding', `“${OWNER.findWords}”`];
 const VIEWER_NAME = `Vic Viewer ${run}`;
 const REPORTED_NAME = `Rex Reported ${run}`;
 
@@ -287,7 +288,7 @@ test(`your profile is the way others see it, with what only you see apart, and e
   await expect(editAnswers).toHaveAttribute('href', '/onboarding?edit=profile');
   await editAnswers.click();
   await expect(page.getByRole('heading', { name: "Here's how others will see you" })).toBeVisible({ timeout: SLOW });
-  await expect(page.getByRole('button', { name: 'Edit: Who would you like to meet?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit: Who would you like to meet, and why?' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole('heading', { name: 'Only you see this' })).toBeVisible({ timeout: SLOW });

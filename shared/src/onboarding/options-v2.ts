@@ -22,6 +22,12 @@
 // employee looks first). And the advisor answer no longer says "experienced
 // professional", so an experienced employee is not filed as an advisor; its
 // key stays, so nothing stored changes.
+//
+// 27 Nov 2026 (Stefan, on Q1: "too non specific", "I have to scroll down to see that I can write something else"):
+// Q1 asks who and why, and the member's own words come first, in a box under the title, up to 500 characters. The
+// ticks are optional, under the box, and "Something else" is no longer one of them: the box is the member's own
+// words, with or without a tick. meet_other stays in the catalogue because answers saved before then hold it; the
+// server drops it from what it stores, and the words in users.meet_other are kept.
 
 import type { OnboardingOption, TourOutcome } from './options';
 import type { OnboardingStatus } from '../types/onboarding';
@@ -40,6 +46,11 @@ export const ONBOARDING_V2_MEET = [
   { key: 'meet_hiring', label: 'I would like to meet people who are hiring.', shortLabel: 'People who are hiring' },
   { key: 'meet_other', label: OWN_WORDS, shortLabel: 'Something else' },
 ] as const satisfies readonly OnboardingOption[];
+
+/** The ticks Q1 shows under the member's own words: every answer but "Something else", which the box replaced. */
+export const ONBOARDING_V2_MEET_TICKS = ONBOARDING_V2_MEET.filter(
+  (o): o is Exclude<typeof ONBOARDING_V2_MEET[number], { key: 'meet_other' }> => o.key !== 'meet_other',
+);
 
 /** Screen 4, "2 of 4": "What are you hoping to find?" (all that apply) */
 export const ONBOARDING_V2_FIND = [
@@ -82,7 +93,14 @@ export const ONBOARDING_V2_SELF = [
 
 /** The question titles and helper lines, verbatim from the brief as the 25 Oct review changed it. */
 export const ONBOARDING_V2_COPY = {
-  meet: { title: 'Who would you like to meet?', hint: 'Select all that apply.' },
+  meet: {
+    title: 'Who would you like to meet, and why?',
+    hint: 'Say it in your own words. The more specific you are, the better we can match you.',
+    placeholder: 'e.g. Founders of food or farming start-ups in the Nordics who are about to raise their first round. I can share how I raised mine.',
+    ticks: 'Or tick what fits (optional)',
+    /** Neither words nor a tick: the server's sentence and the screen's. */
+    missing: 'Tell us who you would like to meet, or tick what fits.',
+  },
   find: { title: 'What are you hoping to find?', hint: 'Select all that apply.' },
   findSpecific: {
     label: "Is there anything specific you're looking for? (optional)",
@@ -118,8 +136,10 @@ export const ONBOARDING_V2_LIMITS = {
   meetMax: ANSWERS_CEILING,
   findMax: ANSWERS_CEILING,
   selfMax: ANSWERS_CEILING,
-  /** Each "Something else" text box. */
+  /** Each "Something else" text box (Q2 to Q4). */
   otherMaxLen: 120,
+  /** Q1's own words, in characters as charCount counts them (users.meet_other, migration 163). */
+  meetWordsMaxLen: 500,
   /** "Is there anything specific you're looking for?" */
   findSpecificMaxLen: 300,
   displayNameMaxLen: 100,
@@ -132,6 +152,14 @@ export const ONBOARDING_V2_LIMITS = {
   linkedinUrlMaxLen: 500,
 } as const;
 
+/**
+ * How many characters a text holds, counted as code points: a letter of any script or a simple emoji counts once, as
+ * Postgres counts a VARCHAR's length. A string's length counts UTF-16 units, which is two for most emoji.
+ */
+export function charCount(text: string): number {
+  return Array.from(text).length;
+}
+
 /** The brief's screens 1 to 7 (screen 8 is For You, outside the flow). */
 export const ONBOARDING_V2_STEPS = ['welcome', 'signup', 'q1', 'q2', 'q3', 'q4', 'profile'] as const;
 
@@ -141,7 +169,10 @@ export type OfferV2Key = typeof ONBOARDING_V2_OFFER[number]['key'];
 export type SelfV2Key = typeof ONBOARDING_V2_SELF[number]['key'];
 export type OnboardingV2Step = typeof ONBOARDING_V2_STEPS[number];
 
-/** Everything the four questions collect. Free text is null unless its option is chosen. */
+/**
+ * Everything the four questions collect. Q2 to Q4's free text is null unless its option is chosen; Q1's (meetOther)
+ * is the member's own words, with or without a tick (27 Nov 2026).
+ */
 export interface OnboardingV2Answers {
   lookingToMeet: MeetV2Key[];
   meetOther: string | null;

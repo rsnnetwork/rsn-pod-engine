@@ -1,7 +1,9 @@
 // ─── Onboarding v2: the standing searches its answers describe ───────────────
 //
-// One search per kind of person ticked, plus one for "in my own words" in the
-// member's own words. De-duplicated by the KEY each search was made for
+// One search per kind of person ticked. Since 27 Nov 2026 Q1's own words are
+// the member's answer itself, matched through their want text on For You, and
+// make no search of their own; an own-words search made before then is kept,
+// and follows their words. De-duplicated by the KEY each search was made for
 // (intent.meetKey), never by its label, which a member may reword. When the
 // answers change, a search onboarding made whose key is gone is paused, never
 // deleted, and comes back when the key does.
@@ -62,22 +64,34 @@ describe('planSearchesFromV2Answers', () => {
     expect(plan).toMatchObject({ resume: [], reword: [], pause: [] });
   });
 
-  it('"in my own words" is a search in their own words', () => {
-    const plan = planSearchesFromV2Answers(['meet_other'], 'bakers who sell online in Vienna', []);
-    expect(plan.create).toEqual([expect.objectContaining({
-      label: 'Bakers who sell online in Vienna',
-      wantText: 'bakers who sell online in Vienna',
-      status: 'active',
-      intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers who sell online in Vienna' },
-    })]);
+  // 27 Nov 2026: For You matches on the words already (who_i_want_to_meet); a search for them would be the same search twice.
+  it('their own words make no search: words alone make none, and beside ticks only the ticks do', () => {
+    expect(planSearchesFromV2Answers([], 'bakers who sell online in Vienna', [])).toEqual({ create: [], resume: [], reword: [], pause: [] });
+    expect(planSearchesFromV2Answers(['meet_other'], 'bakers who sell online in Vienna', []).create).toEqual([]);
+    expect(planSearchesFromV2Answers(['meet_investors'], 'bakers', []).create.map(p => p.intent))
+      .toEqual([{ source: 'onboarding_v2', meetKey: 'meet_investors' }]);
   });
 
-  it('a long own-words search name is cut between words to fit its column', () => {
+  it('an own-words search made before is kept while there are words, with or without the old tick', () => {
+    const made = [agent({ id: 'a-own', intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers in Vienna' } })];
+    expect(planSearchesFromV2Answers([], 'bakers in Vienna', made)).toEqual({ create: [], resume: [], reword: [], pause: [] });
+    expect(planSearchesFromV2Answers(['meet_investors'], 'bakers in Vienna', made).pause).toEqual([]);
+  });
+
+  it('an own-words search made before is paused, never deleted, once the words are gone', () => {
+    const made = [agent({ id: 'a-own', intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers in Vienna' } })];
+    expect(planSearchesFromV2Answers(['meet_investors'], null, made).pause).toEqual(['a-own']);
+    expect(planSearchesFromV2Answers(['meet_investors'], '   ', made).pause).toEqual(['a-own']);
+  });
+
+  it('a long own-words search name is cut between words to fit its column; its want is every word', () => {
     const words = 'people who have exported handmade furniture to Japan and know the customs rules there well';
-    const [p] = planSearchesFromV2Answers(['meet_other'], words, []).create;
-    expect(p.label.length).toBeLessThanOrEqual(80);
-    expect(p.label.endsWith('…')).toBe(true);
-    expect(p.wantText).toBe(words);
+    const [r] = planSearchesFromV2Answers([], words, [
+      agent({ id: 'a-own', intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers' } }),
+    ]).reword;
+    expect(r.label.length).toBeLessThanOrEqual(80);
+    expect(r.label.endsWith('…')).toBe(true);
+    expect(r.wantText).toBe(words);
   });
 
   it('never makes a second search for a key that has one, whatever its label now says', () => {
@@ -155,7 +169,7 @@ describe('planSearchesFromV2Answers', () => {
   });
 
   it('new words for "in my own words" reword that search', () => {
-    const plan = planSearchesFromV2Answers(['meet_other'], 'potters in Graz', [
+    const plan = planSearchesFromV2Answers([], 'potters in Graz', [
       agent({ id: 'a-own', label: 'Bakers in Vienna', wantText: 'bakers in Vienna', intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers in Vienna' } }),
     ]);
     expect(plan.create).toEqual([]);
@@ -213,7 +227,7 @@ describe('syncSearchesFromV2Answers', () => {
   // candidate to score. One search is scored before the confirm answers; the rest after it, and then the
   // member's screens are told, so their counts fill in without a refresh.
   it('scores the first search before it answers, and the others after, then tells the member\'s screens', async () => {
-    const out = await syncSearchesFromV2Answers('u-1', ['meet_investors', 'meet_specialists', 'meet_other'], 'bakers in Vienna');
+    const out = await syncSearchesFromV2Answers('u-1', ['meet_investors', 'meet_specialists', 'meet_hiring'], 'bakers in Vienna');
     expect(out.map(c => c.change)).toEqual(['created', 'created', 'created']);
     expect(mockCreate).toHaveBeenCalledTimes(3);
     expect(scoredIds()).toEqual(['new-1']);
@@ -275,7 +289,7 @@ describe('syncSearchesFromV2Answers', () => {
     mockList.mockResolvedValue([agent({
       id: 'a-own', status: 'paused', intent: { source: 'onboarding_v2', meetKey: 'meet_other', text: 'bakers', pausedBy: 'onboarding' },
     })]);
-    const out = await syncSearchesFromV2Answers('u-1', ['meet_other'], 'potters');
+    const out = await syncSearchesFromV2Answers('u-1', [], 'potters');
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ change: 'updated', agent: { id: 'a-own', status: 'active' } });
   });
