@@ -5,6 +5,7 @@
 //   - DM service: rejects sends if either party has blocked the other
 //   - Matching engine: blocked pairs added as a hard constraint, never matched
 //   - Profile UI: Block / Unblock buttons read this state
+//   - Notification emails: a block lets go of the pair's waiting emails, and every send checks again
 //
 // A block is one-directional in storage (blocker_id, blocked_id) but enforced
 // bidirectionally at read time via areBlocked(a, b) which checks both
@@ -68,6 +69,7 @@ export async function block(
   );
 
   logger.info({ blockerId, blockedId }, 'User blocked');
+  await letGoPairEmails(blockerId, blockedId);
 
   return {
     id: result.rows[0].id,
@@ -76,6 +78,22 @@ export async function block(
     reason: result.rows[0].reason,
     createdAt: result.rows[0].created_at,
   };
+}
+
+/**
+ * A waiting email of one about the other (a meeting request, a message...) never reaches either of them once the block
+ * is saved (29 Nov 2026, baseline finding 10). Best-effort: the block stands even if this fails, and every send checks
+ * for a block again (notification-email.service blockedItems). Loaded when used, so the block service does not pull
+ * the email gate into everything that reads blocks.
+ */
+async function letGoPairEmails(blockerId: string, blockedId: string): Promise<void> {
+  try {
+    const { letGoPairEmails: letGo } = await import('../notification-email/notification-email.service');
+    const count = await letGo(blockerId, blockedId);
+    if (count > 0) logger.info({ blockerId, blockedId, count }, 'Waiting notification emails let go at a block');
+  } catch (err) {
+    logger.warn({ err, blockerId, blockedId }, 'Waiting notification emails not let go at a block (non-fatal; the send checks again)');
+  }
 }
 
 /**

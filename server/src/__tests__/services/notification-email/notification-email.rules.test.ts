@@ -5,7 +5,7 @@
 
 import {
   AWAY_DELAY_MINUTES, type FlushMember, type OutboxItem, type PlannedItem, type WeeklyFacts,
-  emailTypeOf, memberGetsNotificationEmails, planFlush, prefCategoryOf, sectionsOf, sendAfterFor, snippetOf,
+  emailTypeOf, memberGetsNotificationEmails, otherPersonOf, planFlush, prefCategoryOf, sectionsOf, sendAfterFor, snippetOf,
   summaryLine, weeklyHasNews, weeklySuggestions,
 } from '../../../services/notification-email/notification-email.rules';
 
@@ -17,7 +17,7 @@ const member = (over: Partial<FlushMember> = {}): FlushMember => ({
   eligible: true, awayOnly: true, dailyMax: 3, lastSeenAt: null, onlineNow: false, sentToday: 0, ...over,
 });
 const item = (id: string, over: Partial<PlannedItem> = {}): PlannedItem => ({
-  id, createdAt: minutes(-11), sendAfter: minutes(-1), switchedOn: true, stillNews: true, ...over,
+  id, createdAt: minutes(-11), sendAfter: minutes(-1), switchedOn: true, stillNews: true, blocked: false, ...over,
 });
 
 describe('who gets member notification emails at all', () => {
@@ -63,6 +63,21 @@ describe('which switches each kind answers to', () => {
   });
 });
 
+describe('whom an item is about, for a block', () => {
+  const base = { id: 'x', sourceId: 's', createdAt: NOW, sendAfter: NOW };
+  it('the person who caused it', () => {
+    expect(otherPersonOf({ ...base, actorId: 'bo', kind: 'direct_message', payload: { senderName: 'Bo', snippet: 'hi', conversationId: 'c' } })).toBe('bo');
+  });
+  it('an invite that has lost its actor is still about its inviter', () => {
+    expect(otherPersonOf({ ...base, actorId: null, kind: 'invite', payload: {
+      inviterId: 'st', inviterName: 'Stefan', inviteType: 'pod', targetName: null, code: 'C', podId: 'p', sessionId: null, circleId: null,
+    } })).toBe('st');
+  });
+  it('nobody, when nobody is named', () => {
+    expect(otherPersonOf({ ...base, actorId: null, kind: 'meeting_request', payload: { senderName: 'Bo', note: null, reasonLine: null } })).toBeNull();
+  });
+});
+
 describe('a member\'s flush', () => {
   it('does nothing until one of their rows is due', () => {
     const plan = planFlush(member(), [item('a', { sendAfter: minutes(5) }), item('b', { sendAfter: minutes(9) })], NOW);
@@ -96,6 +111,18 @@ describe('a member\'s flush', () => {
     const plan = planFlush(member(), [item('read', { stillNews: false }), item('off', { switchedOn: false }), item('news')], NOW);
     expect(plan.letGo).toEqual([{ id: 'read', reason: 'read' }, { id: 'off', reason: 'switched_off' }]);
     expect(plan.send).toEqual(['news']);
+  });
+
+  it('lets go of what a block stands in front of, even unread and over nothing else, and sends the rest', () => {
+    const plan = planFlush(member(), [item('blocked', { blocked: true }), item('news')], NOW);
+    expect(plan.letGo).toEqual([{ id: 'blocked', reason: 'blocked' }]);
+    expect(plan.send).toEqual(['news']);
+  });
+
+  it('a blocked item is never held for the next morning either', () => {
+    const plan = planFlush(member({ sentToday: 3 }), [item('blocked', { blocked: true }), item('news')], NOW);
+    expect(plan.letGo).toEqual([{ id: 'blocked', reason: 'blocked' }]);
+    expect(plan.hold).toEqual(['news']);
   });
 
   it('lets go of everything for a member who no longer gets these emails', () => {

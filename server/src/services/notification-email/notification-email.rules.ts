@@ -61,6 +61,15 @@ export type OutboxItem = NotificationEmailPayload & {
   sendAfter: Date;
 };
 
+/**
+ * The person an item is about, whom a block between them and the member silences: who caused it, or for an invite the
+ * inviter when the row has lost its actor. Null when nobody is named.
+ */
+export function otherPersonOf(item: OutboxItem): string | null {
+  if (item.actorId) return item.actorId;
+  return item.kind === 'invite' ? item.payload.inviterId || null : null;
+}
+
 /** The Settings switch each kind answers to (notification-prefs `<category>_email`). */
 export function prefCategoryOf(kind: NotificationEmailKind): 'poke' | 'dm' | 'invite' {
   if (kind === 'direct_message') return 'dm';
@@ -102,6 +111,8 @@ export interface PlannedItem {
   switchedOn: boolean;
   /** Still unread and unanswered (the bell not read, the message not read, the request still waiting...). */
   stillNews: boolean;
+  /** A block stands between the member and the person the item is about, either way (29 Nov 2026). */
+  blocked: boolean;
 }
 
 export interface FlushMember {
@@ -117,7 +128,7 @@ export interface FlushMember {
   sentToday: number;
 }
 
-export type LetGoReason = 'not_eligible' | 'switched_off' | 'read' | 'seen';
+export type LetGoReason = 'not_eligible' | 'blocked' | 'switched_off' | 'read' | 'seen';
 
 export interface FlushPlan {
   /** Nothing of theirs is due yet: leave every row as it is. */
@@ -134,6 +145,7 @@ export interface FlushPlan {
  * What to do with a member's queued rows. Nothing happens until one of them is due; then all of them are decided
  * together, so whatever came in the meantime goes in the same email rather than in one of its own ten minutes later.
  * A member who was on REASON after something happened has seen its bell, so with "only when I'm away" on it is let go.
+ * An item about someone a block now stands between them and the member, either way, is let go and never sent.
  */
 export function planFlush(member: FlushMember, items: PlannedItem[], now: Date): FlushPlan {
   const plan: FlushPlan = { wait: false, letGo: [], send: [], hold: [] };
@@ -141,6 +153,7 @@ export function planFlush(member: FlushMember, items: PlannedItem[], now: Date):
   const remaining: string[] = [];
   for (const item of items) {
     if (!member.eligible) plan.letGo.push({ id: item.id, reason: 'not_eligible' });
+    else if (item.blocked) plan.letGo.push({ id: item.id, reason: 'blocked' });
     else if (!item.switchedOn) plan.letGo.push({ id: item.id, reason: 'switched_off' });
     else if (!item.stillNews) plan.letGo.push({ id: item.id, reason: 'read' });
     else if (member.awayOnly && (member.onlineNow || (member.lastSeenAt !== null && member.lastSeenAt.getTime() > item.createdAt.getTime()))) {

@@ -51,7 +51,7 @@ jest.mock('../../../services/invite/invite.service', () => ({
 }));
 
 import {
-  flushMember, processDueNotificationEmails, queueNotificationEmail, sendItems, type StoredItem,
+  flushMember, letGoPairEmails, processDueNotificationEmails, queueNotificationEmail, sendItems, type StoredItem,
 } from '../../../services/notification-email/notification-email.service';
 
 const NOW = new Date('2026-11-22T10:00:00Z');
@@ -69,6 +69,8 @@ let pendingRequests: string[];
 let readBells: Array<{ link: string; created_at: Date }>;
 let sentToday: number;
 let lockFree: boolean;
+/** The people a block stands between and Ana, either way. */
+let blockedPeople: string[];
 
 const dmRow = (id: string, minutesAgo: number, sourceId = `m-${id}`, conversationId = 'c1', senderName = 'Bo') => ({
   id, kind: 'direct_message', source_id: sourceId, actor_id: 'bo', bell_link: null,
@@ -90,6 +92,7 @@ beforeEach(() => {
   readBells = [];
   sentToday = 0;
   lockFree = true;
+  blockedPeople = [];
   mockTypeEnabled.mockResolvedValue(true);
   mockSendDm.mockResolvedValue({ sent: true });
   mockSendRequest.mockResolvedValue({ sent: true });
@@ -104,6 +107,7 @@ beforeEach(() => {
     if (/FROM notifications WHERE user_id = \$1 AND is_read = TRUE/.test(s)) return { rows: readBells };
     if (/FROM direct_messages dm JOIN dm_conversations/.test(s)) return { rows: unreadMessages.map((id) => ({ id })) };
     if (/FROM user_pokes p JOIN users s/.test(s)) return { rows: pendingRequests.map((id) => ({ id })) };
+    if (/AS other_id FROM user_blocks/.test(s)) return { rows: blockedPeople.map((other_id) => ({ other_id })) };
     return { rows: [], rowCount: 0 };
   });
   mockClientQuery.mockImplementation(async (sql: unknown, params: unknown[]) => {
@@ -172,6 +176,13 @@ describe('queueing', () => {
     expect(mockSendDm).toHaveBeenCalledWith('ana@example.org', 'Ana', {
       senderName: 'Bo', snippet: 'Hi Ana', threadUrl: 'https://app.rsn.network/messages/c1',
     });
+  });
+
+  it('with the gate switched off, a block between them sends nothing', async () => {
+    mockConfig.notificationEmailGate = 'off';
+    blockedPeople = ['bo'];
+    await queueNotificationEmail(dmRequest, NOW);
+    expect(mockSendDm).not.toHaveBeenCalled();
   });
 });
 
@@ -324,6 +335,43 @@ describe('a member\'s flush', () => {
     memberRow.notify_email = false;
     await flushMember('ana', NOW);
     expect(clientWrites(/SET status = \$2, reason = \$3/)[0][1]).toEqual([['a'], 'dropped', 'not_eligible']);
+  });
+
+  it('a block between Ana and the sender, either way: let go as blocked, and the rest still goes', async () => {
+    outboxRows = [dmRow('a', 11), dmRow('c', 11, 'm-c', 'c2', 'Clara')];
+    outboxRows[1].actor_id = 'clara';
+    unreadMessages = ['m-a', 'm-c'];
+    blockedPeople = ['bo'];
+    await flushMember('ana', NOW);
+    const blockRead = mockQuery.mock.calls.find(([sql]) => /AS other_id FROM user_blocks/.test(flat(sql)));
+    expect(flat(blockRead![0])).toContain('(blocker_id = $1 AND blocked_id = ANY($2::uuid[])) OR (blocked_id = $1 AND blocker_id = ANY($2::uuid[]))');
+    expect(blockRead![1]).toEqual(['ana', ['bo', 'clara']]);
+    expect(clientWrites(/SET status = \$2, reason = \$3/)[0][1]).toEqual([['a'], 'dropped', 'blocked']);
+    expect(mockSendDm).toHaveBeenCalledTimes(1);
+    expect(mockSendDm.mock.calls[0][2]).toMatchObject({ senderName: 'Clara' });
+  });
+
+  it('a block that cannot be read stops the flush: nothing is decided, nothing is sent, the rows wait for the next run', async () => {
+    outboxRows = [dmRow('a', 11)];
+    unreadMessages = ['m-a'];
+    const route = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation(async (sql: unknown, params: unknown[]) => {
+      if (/AS other_id FROM user_blocks/.test(flat(sql))) throw new Error('db down');
+      return route(sql, params);
+    });
+    await expect(flushMember('ana', NOW)).rejects.toThrow('db down');
+    expect(mockClientQuery).not.toHaveBeenCalled();
+    expect(mockSendDm).not.toHaveBeenCalled();
+  });
+});
+
+describe('blocking lets go of the pair\'s waiting emails', () => {
+  it('both ways, only what is waiting or held', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 2 });
+    expect(await letGoPairEmails('ana', 'bo')).toBe(2);
+    const [sql, params] = mockQuery.mock.calls[0];
+    expect(flat(sql)).toBe("UPDATE notification_email_outbox SET status = 'dropped', reason = 'blocked' WHERE status IN ('queued', 'held') AND ((user_id = $1 AND actor_id = $2) OR (user_id = $2 AND actor_id = $1))");
+    expect(params).toEqual(['ana', 'bo']);
   });
 });
 

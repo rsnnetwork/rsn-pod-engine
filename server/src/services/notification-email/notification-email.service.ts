@@ -15,6 +15,9 @@
 //            REASON since. Held: what is over today's maximum, for tomorrow's "Yesterday on REASON"
 //            (notification-digest.service.ts). The rest goes as ONE email: the notification's own email when there is
 //            one thing, a round-up ("3 new messages and 1 meeting request") when there are several.
+//   block  — an email about someone a block stands between, either way, never goes (29 Nov 2026): blocking lets go of
+//            the pair's waiting and held rows (letGoPairEmails, from block.service), and every send checks again
+//            (blockedItems), the instant one, the next morning's and the one sent at once with the gate off.
 //
 // Several instances: a member is flushed by one instance at a time (a transaction-scoped advisory lock on the member,
 // tried, never waited for), the rows are re-read under FOR UPDATE inside it, and the day's count is read under the same
@@ -32,7 +35,7 @@ import { prefsFromStored, type NotificationPrefs } from '../notification-prefs/n
 import { presenceState } from '../presence/presence.service';
 import {
   type NotificationEmailRequest, type OutboxItem, type PlannedItem, type FlushPlan, type LetGoReason,
-  emailTypeOf, memberGetsNotificationEmails, planFlush, prefCategoryOf, sectionsOf, sendAfterFor, summaryLine,
+  emailTypeOf, memberGetsNotificationEmails, otherPersonOf, planFlush, prefCategoryOf, sectionsOf, sendAfterFor, summaryLine,
 } from './notification-email.rules';
 
 /** A row left "sending" this long by an instance that stopped is given up on (marked failed, never sent twice). */
@@ -226,6 +229,41 @@ export async function stillNews(userId: string, memberEmail: string | null, item
   return news;
 }
 
+/**
+ * Which of these are about someone a block stands between them and the member, either way, read at send time
+ * (29 Nov 2026, baseline finding 10). Blocking lets go of the pair's rows at once (letGoPairEmails), but a request or
+ * message whose own block check ran just before the block can still queue its row just after; this catches that one.
+ * A failed read throws, so the member's rows stay as they are for the next run rather than going out unchecked.
+ */
+export async function blockedItems(userId: string, items: OutboxItem[]): Promise<Set<string>> {
+  const others = [...new Set(items.map(otherPersonOf).filter((id): id is string => !!id && id !== userId))];
+  if (others.length === 0) return new Set();
+  const blockedPeople = new Set((await query<{ other_id: string }>(
+    `SELECT CASE WHEN blocker_id = $1 THEN blocked_id ELSE blocker_id END AS other_id FROM user_blocks
+      WHERE (blocker_id = $1 AND blocked_id = ANY($2::uuid[])) OR (blocked_id = $1 AND blocker_id = ANY($2::uuid[]))`,
+    [userId, others],
+  )).rows.map((r) => r.other_id));
+  return new Set(items.filter((i) => {
+    const other = otherPersonOf(i);
+    return !!other && blockedPeople.has(other);
+  }).map((i) => i.id));
+}
+
+/**
+ * A block between these two, either way: every email of one about the other that is still waiting or held for the next
+ * morning is let go (dropped, reason 'blocked') and never sent, even if the block is lifted again before it was due.
+ * What has gone already stays as it was. Returns how many were let go.
+ */
+export async function letGoPairEmails(userA: string, userB: string): Promise<number> {
+  const r = await query(
+    `UPDATE notification_email_outbox SET status = 'dropped', reason = 'blocked'
+      WHERE status IN ('queued', 'held')
+        AND ((user_id = $1 AND actor_id = $2) OR (user_id = $2 AND actor_id = $1))`,
+    [userA, userB],
+  );
+  return r.rowCount ?? 0;
+}
+
 // ── Sending ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const appUrl = (path: string) => `${config.clientUrl}${path}`;
@@ -279,13 +317,15 @@ async function sendWithoutGate(request: NotificationEmailRequest): Promise<void>
   if (!member || !memberGetsNotificationEmails(gateMemberOf(member))) return;
   if (!(await switchedOn(prefsFromStored(member.notification_prefs), request.kind, new Map()))) return;
   const now = new Date();
-  await sendItems(member, [{ ...request, id: request.sourceId, actorId: request.actorId ?? null, bellLink: request.bellLink ?? null, createdAt: now, sendAfter: now } as StoredItem]);
+  const item = { ...request, id: request.sourceId, actorId: request.actorId ?? null, bellLink: request.bellLink ?? null, createdAt: now, sendAfter: now } as StoredItem;
+  if ((await blockedItems(request.userId, [item])).size > 0) return;
+  await sendItems(member, [item]);
 }
 
 // ── The flush ────────────────────────────────────────────────────────────────────────────────────────────
 
 const LET_GO_STATUS: Record<LetGoReason, 'dropped' | 'skipped'> = {
-  not_eligible: 'dropped', switched_off: 'dropped', read: 'skipped', seen: 'skipped',
+  not_eligible: 'dropped', blocked: 'dropped', switched_off: 'dropped', read: 'skipped', seen: 'skipped',
 };
 
 /** Rows left "sending" or "digesting" by an instance that stopped mid-send: given up on, never sent a second time. */
@@ -323,12 +363,14 @@ export async function flushMember(userId: string, now: Date = new Date()): Promi
   const prefs = prefsFromStored(member?.notification_prefs ?? null);
   const typeCache = new Map<string, boolean>();
   const news = eligible ? await stillNews(userId, member!.email, rows) : new Set<string>();
+  const blocked = eligible ? await blockedItems(userId, rows) : new Set<string>();
   const planned: PlannedItem[] = [];
   for (const item of rows) {
     planned.push({
       id: item.id, createdAt: item.createdAt, sendAfter: item.sendAfter,
       switchedOn: eligible && (await switchedOn(prefs, item.kind, typeCache)),
       stillNews: news.has(item.id),
+      blocked: blocked.has(item.id),
     });
   }
   const onlineNow = eligible && prefs.email_away_only ? (await presenceState(userId)) === 'online' : false;

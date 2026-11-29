@@ -12,9 +12,10 @@
 // /admin/notification-email/sample); it fails closed (a missing row is off). Member switch: Settings "Weekly digest".
 //
 // Neither ever goes to a guest, a closed or suspended account, a member with email switched off, or an address
-// reserved for testing. Each member gets at most one of each per day: the delivery row (partial unique index on
-// member, kind and their day) is the claim, so several instances running the job send it once. A send that fails is
-// not retried. Both run every DIGEST_INTERVAL_MS from index.ts.
+// reserved for testing. Neither names anyone a block stands between, either way (29 Nov 2026): the daily one drops
+// such rows, the weekly one leaves such people out of what it reads. Each member gets at most one of each per day:
+// the delivery row (partial unique index on member, kind and their day) is the claim, so several instances running the
+// job send it once. A send that fails is not retried. Both run every DIGEST_INTERVAL_MS from index.ts.
 
 import jwt from 'jsonwebtoken';
 import config from '../../config';
@@ -30,7 +31,7 @@ import {
   weeklyHasNews, weeklySuggestions,
 } from './notification-email.rules';
 import {
-  OUTBOX_COLUMNS, type GateMemberRow, greetingName, itemOf, loadGateMember, markSent, memberZoneSql, stillNews,
+  OUTBOX_COLUMNS, type GateMemberRow, blockedItems, greetingName, itemOf, loadGateMember, markSent, memberZoneSql, stillNews,
 } from './notification-email.service';
 
 export const DIGEST_INTERVAL_MS = 10 * 60_000;
@@ -156,9 +157,12 @@ async function sendDailyFor(candidate: { user_id: string; local_day: string; day
     return false;
   }
   const prefs = prefsFromStored(member.notification_prefs);
-  const news = await stillNews(member.id, member.email, claimed);
-  const going = claimed.filter((i) => news.has(i.id) && prefs[`${prefCategoryOf(i.kind)}_email`]);
-  await letGo(claimed.filter((i) => !going.includes(i)).map((i) => i.id), 'skipped', 'read');
+  const blocked = await blockedItems(member.id, claimed);
+  await letGo([...blocked], 'dropped', 'blocked');
+  const open = claimed.filter((i) => !blocked.has(i.id));
+  const news = await stillNews(member.id, member.email, open);
+  const going = open.filter((i) => news.has(i.id) && prefs[`${prefCategoryOf(i.kind)}_email`]);
+  await letGo(open.filter((i) => !going.includes(i)).map((i) => i.id), 'skipped', 'read');
   if (going.length === 0) {
     await settleDelivery(deliveryId, 'skipped');
     return false;
@@ -217,7 +221,7 @@ export async function weeklyFacts(userId: string, now: Date = new Date()): Promi
          FROM user_pokes p
          JOIN users o ON o.id = CASE WHEN p.sender_id = $1 THEN p.recipient_id ELSE p.sender_id END
         WHERE (p.sender_id = $1 OR p.recipient_id = $1) AND p.status = 'accepted' AND p.responded_at >= $2
-          AND o.status = 'active'
+          AND o.status = 'active' AND ${notBlockedSql('o.id', '$1')}
         ORDER BY p.responded_at DESC LIMIT 5`, [userId, weekAgo]),
     query<{ n: string }>(
       `SELECT COUNT(*)::text AS n FROM direct_messages dm JOIN dm_conversations c ON c.id = dm.conversation_id
@@ -227,6 +231,7 @@ export async function weeklyFacts(userId: string, now: Date = new Date()): Promi
       `SELECT ${nameSql('u')} AS name, dm.conversation_id
          FROM direct_messages dm JOIN dm_conversations c ON c.id = dm.conversation_id JOIN users u ON u.id = dm.from_user_id
         WHERE dm.from_user_id <> $1 AND dm.read_at IS NULL AND COALESCE(dm.kind, 'user') = 'user' AND u.status = 'active'
+          AND ${notBlockedSql('dm.from_user_id', '$1')}
           AND ((c.user_a_id = $1 AND c.user_a_deleted_at IS NULL) OR (c.user_b_id = $1 AND c.user_b_deleted_at IS NULL))
         ORDER BY dm.created_at LIMIT 1`, [userId]),
     query<{ id: string; title: string; scheduled_at: Date; timezone: string | null; going: boolean }>(
