@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, SmilePlus, Trash2, MessageSquare, CalendarClock, ShieldAlert, Video, Phone, Ban } from 'lucide-react';
+import { ArrowLeft, SmilePlus, Trash2, MessageSquare, CalendarClock, ShieldAlert, Video, Phone, Ban, Pin, PinOff } from 'lucide-react';
 import MeetingScheduler, { type SchedulerHandle } from './MeetingScheduler';
 import ThreadMeetingBanner from './ThreadMeetingBanner';
 import { messageCallAction } from './thread-call-rules';
@@ -26,6 +26,10 @@ import Linkify from '@/components/ui/Linkify';
 import MeetingRequests, { FocusedMeetingRequest } from './MeetingRequests';
 import GroupThread from './GroupThread';
 import GroupInboxRow from './GroupInboxRow';
+import ChatRowMenu from './ChatRowMenu';
+import { PinnedMark } from './PinnedMark';
+import { useChatPin } from './useChatPin';
+import { PIN_CHAT, UNPIN_CHAT } from './chat-pin';
 import { useMyGroups } from './useGroups';
 import { GROUPS_FAILED, TRY_AGAIN, isRateLimited, mergeInbox } from './group-chat-text';
 import { dayHeaderLabel, formatRelative, sameLocalDay, timeOnly } from './message-time';
@@ -72,6 +76,8 @@ interface ConversationSummary {
   unreadCount: number;
   /** T2 (1 Nov 2026): their account was removed, suspended or banned. The thread stays; they read "Former member". */
   otherIsFormerMember?: boolean;
+  /** When I pinned it to the top of Messages (29 Nov 2026); null when I have not. Mine only. */
+  pinnedAt?: string | null;
 }
 
 // Phase E — client-side reaction palette. Server stores type strings so the
@@ -557,6 +563,9 @@ export default function MessagesPage() {
     }, { replace: true });
   }, [composeNow, setSearchParams]);
 
+  // Pin a chat to the top of Messages (29 Nov 2026): from a row's menu, or the thread header's.
+  const { togglePin } = useChatPin();
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/dm/conversations/${id}`),
     onSuccess: (_res, id) => {
@@ -623,14 +632,27 @@ export default function MessagesPage() {
           ) : (
             inboxRows.map((row) => {
               if (row.kind === 'group') {
-                return <GroupInboxRow key={row.key} group={row.group} active={groupId === row.group.id} myUserId={myUserId} />;
+                return (
+                  <GroupInboxRow
+                    key={row.key}
+                    group={row.group}
+                    active={groupId === row.group.id}
+                    myUserId={myUserId}
+                    actions={<ChatRowMenu target={{ kind: 'group', id: row.group.id }} chatName={row.group.name} pinned={!!row.group.pinnedAt} onTogglePin={togglePin} />}
+                  />
+                );
               }
               const c = row.conversation;
+              // 29 Nov 2026: the row's "⋯" (Pin chat / Unpin chat) sits beside its link, never inside it.
               return (
-                <Link
+                <div
                   key={row.key}
+                  data-testid="conversation-row"
+                  className={`group/row flex items-center border-b border-gray-100 transition-colors hover:bg-gray-50 ${activeId === c.conversationId ? 'bg-rsn-red/5' : ''}`}
+                >
+                <Link
                   to={`/messages/${c.conversationId}`}
-                  className={`flex items-center gap-3 px-4 py-3 hover:bg-gray-50 border-b border-gray-100 transition-colors ${activeId === c.conversationId ? 'bg-rsn-red/5' : ''}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-1"
                 >
                   {/* Presence dot on the avatar (8 Sep 2026; 11 Nov 2026, RSN 07): green when this partner is
                       online, amber when away, none when offline or not known. The header reads the same query. */}
@@ -653,7 +675,10 @@ export default function MessagesPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline justify-between">
                       <p className="text-sm font-medium text-[#1a1a2e] truncate">{c.otherDisplayName || 'User'}</p>
-                      {c.lastMessageAt && <span className="text-[11px] text-gray-400 flex-shrink-0 ml-2">{formatRelative(c.lastMessageAt)}</span>}
+                      <span className="ml-2 flex flex-shrink-0 items-center gap-1">
+                        {c.pinnedAt && <PinnedMark />}
+                        {c.lastMessageAt && <span className="text-[11px] text-gray-400">{formatRelative(c.lastMessageAt)}</span>}
+                      </span>
                     </div>
                     {/* 13 Aug 2026 overhaul (task A5 review fix) — the inbox row, not
                         the thread header, is a stranger's FIRST encounter with a new
@@ -678,6 +703,13 @@ export default function MessagesPage() {
                     </span>
                   )}
                 </Link>
+                <ChatRowMenu
+                  target={{ kind: 'dm', id: c.conversationId }}
+                  chatName={c.otherDisplayName || 'User'}
+                  pinned={!!c.pinnedAt}
+                  onTogglePin={togglePin}
+                />
+                </div>
               );
             })
           )}
@@ -844,6 +876,16 @@ export default function MessagesPage() {
                         className={`${MENU_ITEM} sm:hidden`}>
                         <CalendarClock className="h-4 w-4 text-gray-400" /> Find a time to meet
                         {availabilityDot && <span className="ml-auto h-2 w-2 rounded-full bg-rsn-red" aria-hidden="true" />}
+                      </button>
+                    )}
+                    {/* Pin chat / Unpin chat (29 Nov 2026): an existing conversation only (a new message has none yet). */}
+                    {activeConv && (
+                      <button type="button" role="menuitem" data-testid="thread-pin"
+                        onClick={() => { close(); togglePin({ kind: 'dm', id: activeConv.conversationId }, !!activeConv.pinnedAt); }}
+                        className={MENU_ITEM}>
+                        {activeConv.pinnedAt
+                          ? <><PinOff className="h-4 w-4 text-gray-400" aria-hidden="true" /> {UNPIN_CHAT}</>
+                          : <><Pin className="h-4 w-4 text-gray-400" aria-hidden="true" /> {PIN_CHAT}</>}
                       </button>
                     )}
                     {/* headerContext.otherUserId is never myUserId via normal navigation; the guard is a backstop. */}

@@ -29,7 +29,7 @@ const at = (min: number) => new Date(Date.UTC(2026, 9, 26, 10, min)).toISOString
 function group(over: Partial<DmGroupSummary> & { id: string }): DmGroupSummary {
   return {
     name: 'Founders night', type: 'event', podId: null, sessionId: 's-1', createdBy: ME, createdAt: at(0),
-    lastMessageAt: null, memberCount: 3, unreadCount: 0, lastMessage: null, myRole: 'member', ...over,
+    lastMessageAt: null, memberCount: 3, unreadCount: 0, lastMessage: null, myRole: 'member', pinnedAt: null, ...over,
   };
 }
 const dm = (conversationId: string, lastMessageAt: string | null) => ({ conversationId, lastMessageAt });

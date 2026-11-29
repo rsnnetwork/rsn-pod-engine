@@ -11,6 +11,8 @@
 // GET    /groups/:id/messages?before=<messageId>&limit=1..100  GroupChatMessagePage, newest first
 // POST   /groups/:id/messages           { content, replyToId? } 201 { messageId, createdAt, message }
 // POST   /groups/:id/read                                      { lastReadAt }
+// PUT    /groups/:id/pin                                       { pinnedAt }   (pin to the top of my Messages)
+// DELETE /groups/:id/pin                                       { pinnedAt: null }
 // POST   /groups/:id/leave                                     { left, newAdminId }
 // POST   /groups/:id/members            { userIds }            { added, memberCount }   (the group's admin)
 // DELETE /groups/:id/members/:userId                           { removedUserId }        (the group's admin)
@@ -23,9 +25,10 @@ import { z } from 'zod';
 import { ApiResponse, UserRole } from '@rsn/shared';
 import { validate, validateAll } from '../middleware/validate';
 import { authenticate } from '../middleware/auth';
-import { groupCreateLimiter, groupMessageLimiter, groupReadLimiter, groupWriteLimiter } from '../middleware/rateLimit';
+import { chatPinLimiter, groupCreateLimiter, groupMessageLimiter, groupReadLimiter, groupWriteLimiter } from '../middleware/rateLimit';
 import * as groupService from '../services/dm/group.service';
-import { fanoutGroupEntities, fanoutGroupReadMark } from '../realtime/fanout';
+import * as chatPinService from '../services/dm/chat-pin.service';
+import { fanoutGroupEntities, fanoutGroupReadMark, fanoutOwnMessagesList } from '../realtime/fanout';
 
 const router = Router();
 
@@ -207,6 +210,41 @@ router.post(
       // Only the reader's Messages list (H2b item 22): the group's own tag sent back to the reader made them read
       // the group again for their own mark, and a busy group ran into the read limit.
       void fanoutGroupReadMark(req.user!.userId);
+      res.json({ success: true, data } satisfies ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// PUT /groups/:id/pin and DELETE /groups/:id/pin — pin the group to the top of my Messages, or unpin it (29 Nov 2026).
+// Private to the pinner, at most 3 chats with the conversations, and idempotent both ways. Only my own Messages list
+// is told: nobody else sees a pin.
+router.put(
+  '/:id/pin',
+  authenticate,
+  chatPinLimiter,
+  validate(groupParams, 'params'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await chatPinService.pinGroup(req.params.id, req.user!.userId);
+      void fanoutOwnMessagesList(req.user!.userId);
+      res.json({ success: true, data } satisfies ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/:id/pin',
+  authenticate,
+  chatPinLimiter,
+  validate(groupParams, 'params'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await chatPinService.unpinGroup(req.params.id, req.user!.userId);
+      void fanoutOwnMessagesList(req.user!.userId);
       res.json({ success: true, data } satisfies ApiResponse);
     } catch (err) {
       next(err);

@@ -289,6 +289,18 @@ export const groupWriteLimiter = rateLimit({
   message: { success: false, error: { code: 'RATE_LIMITED', message: 'Slow down a moment, then try again.' } },
 });
 
+// Pinning and unpinning a chat (29 Nov 2026): a few taps a minute is a lot; 30 is far above any member's real use and
+// stops a script from hammering the pin lock. Per member, conversations and groups together.
+export const chatPinLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+  store: buildStore('chat-pin'),
+  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Slow down a moment, then try again.' } },
+});
+
 export const groupCreateLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,

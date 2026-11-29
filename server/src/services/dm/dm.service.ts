@@ -128,6 +128,11 @@ export interface ConversationSummary {
    * stay; the person reads "Former member", with no picture, title, company or bio, and cannot be written to.
    */
   otherIsFormerMember: boolean;
+  /**
+   * 29 Nov 2026 (pinned chats): when the reader pinned this conversation to the top of their Messages, null when they
+   * have not. The reader's own side only: the other person never sees it.
+   */
+  pinnedAt: Date | null;
 }
 
 /** What someone writing to a removed, suspended or banned account is told (T2). */
@@ -581,6 +586,7 @@ export async function listConversations(
     last_attachment_type: string | null;
     last_message_kind: string | null;
     unread_count: string;
+    pinned_at: Date | null;
   }>(
     // Feature 19 (13 May spec) — also surface the last message's attachment
     // type so the inbox can render "📷 Photo" when an image was the most
@@ -604,7 +610,8 @@ export async function listConversations(
         last_msg.from_user_id AS last_message_from,
         last_msg.attachment_type AS last_attachment_type,
         last_msg.kind AS last_message_kind,
-        COALESCE(unread.cnt, '0')::text AS unread_count
+        COALESCE(unread.cnt, '0')::text AS unread_count,
+        CASE WHEN c.user_a_id = $1 THEN c.user_a_pinned_at ELSE c.user_b_pinned_at END AS pinned_at
      FROM dm_conversations c
      JOIN users u ON u.id = (CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END)
      LEFT JOIN LATERAL (
@@ -623,7 +630,7 @@ export async function listConversations(
      ) unread ON TRUE
      WHERE (c.user_a_id = $1 AND c.user_a_deleted_at IS NULL)
         OR (c.user_b_id = $1 AND c.user_b_deleted_at IS NULL)
-     ORDER BY c.last_message_at DESC NULLS LAST
+     ORDER BY pinned_at DESC NULLS LAST, c.last_message_at DESC NULLS LAST
      LIMIT $2 OFFSET $3`,
     [userId, pageSize, offset],
   );
@@ -658,6 +665,7 @@ export async function listConversations(
         lastMessageFromMe: r.last_message_kind !== 'system' && r.last_message_from === userId,
         lastMessageKind: (r.last_message_kind ?? 'user') as DmMessageKind,
         unreadCount: parseInt(r.unread_count, 10),
+        pinnedAt: r.pinned_at,
       };
     }),
     total,
@@ -821,9 +829,12 @@ export async function deleteConversation(
     throw new AppError(403, ErrorCodes.AUTH_FORBIDDEN, 'You are not part of this conversation');
   }
 
-  const sideColumn = conv.user_a_id === userId ? 'user_a_deleted_at' : 'user_b_deleted_at';
+  // Deleting it from one's view also clears one's own pin (29 Nov 2026): if they write again it comes back unpinned.
+  const [deletedColumn, pinnedColumn] = conv.user_a_id === userId
+    ? ['user_a_deleted_at', 'user_a_pinned_at']
+    : ['user_b_deleted_at', 'user_b_pinned_at'];
   await query(
-    `UPDATE dm_conversations SET ${sideColumn} = NOW() WHERE id = $1`,
+    `UPDATE dm_conversations SET ${deletedColumn} = NOW(), ${pinnedColumn} = NULL WHERE id = $1`,
     [conversationId],
   );
 

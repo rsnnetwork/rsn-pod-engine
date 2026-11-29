@@ -12,8 +12,8 @@ import { REPORT_MESSAGE, UNBLOCK, blockedThreadLine } from '@/components/safety/
 
 export const MENU_ITEM = 'flex min-h-[44px] w-full items-center gap-2 px-4 py-3 text-left text-sm text-gray-700 hover:bg-gray-50';
 
-/** Close on a press outside `box`, or Escape. */
-function useDismiss(open: boolean, box: React.RefObject<HTMLElement>, close: () => void): void {
+/** Close on a press outside `box`, or Escape. Also the inbox rows' menu (ChatRowMenu, 29 Nov 2026). */
+export function useDismiss(open: boolean, box: React.RefObject<HTMLElement>, close: () => void): void {
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: PointerEvent) => {

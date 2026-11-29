@@ -92,6 +92,7 @@ export const ErrorCodes = {
   GROUP_MEMBER_NOT_FOUND: 'GROUP_MEMBER_NOT_FOUND',
   GROUP_FULL: 'GROUP_FULL',            // 409; a group chat holds GROUP_CHAT_MAX_MEMBERS people, its creator included
   GROUP_TOO_SMALL: 'GROUP_TOO_SMALL',  // 400; a group chat starts with at least GROUP_CHAT_MIN_MEMBERS people
+  CHAT_PINS_FULL: 'CHAT_PINS_FULL',    // 409; a member already has CHAT_PINS_MAX chats pinned (29 Nov 2026): unpin one first
 
   // Session errors
   SESSION_NOT_FOUND: 'SESSION_NOT_FOUND',

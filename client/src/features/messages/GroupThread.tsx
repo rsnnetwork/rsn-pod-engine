@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Calendar, Loader2, Send, Smile, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, Loader2, Pin, PinOff, Send, Smile, Users } from 'lucide-react';
 import type { DmGroupDetail, GroupChatMessage } from '@rsn/shared';
 import Avatar from '@/components/ui/Avatar';
 import PersonLink, { isFormerMemberName } from '@/components/people/PersonLink';
@@ -21,9 +21,11 @@ import ReplyStrip, { ReplyButton } from './ReplyStrip';
 import type { ReplyTarget } from './reply-text';
 import GroupMembersSheet from './GroupMembersSheet';
 import ReportUserModal, { type ReportSubject } from '@/components/ReportUserModal';
-import { MessageMoreButton } from './thread/ThreadSafety';
+import { MENU_ITEM, MessageMoreButton, ThreadMoreMenu } from './thread/ThreadSafety';
+import { useChatPin } from './useChatPin';
+import { PIN_CHAT, UNPIN_CHAT } from './chat-pin';
 import { dayHeaderLabel, sameLocalDay, timeOnly } from './message-time';
-import { groupKeys, isGroupId, useGroup, useGroupMessages, useMarkGroupRead, useSendGroupMessage } from './useGroups';
+import { groupKeys, isGroupId, useGroup, useGroupMessages, useMarkGroupRead, useMyGroups, useSendGroupMessage } from './useGroups';
 import {
   BACK_TO_MESSAGES, EARLIER_FAILED, GROUP_EMPTY, GROUP_FAILED, GROUP_GONE, GROUP_MESSAGE_MAX, MESSAGE_PLACEHOLDER,
   MESSAGE_PLACEHOLDER_SHORT, NOT_IN_GROUP, SEND_FAILED, SHOW_EARLIER, TRY_AGAIN, TRYING_AGAIN,
@@ -210,6 +212,10 @@ export default function GroupThread({ groupId }: { groupId: string }) {
 }
 
 function ThreadHeader({ group, onMembers }: { group: DmGroupDetail; onMembers: () => void }) {
+  // Pinned or not is read from the Messages list (user:<id>:dms), which every pin and unpin refreshes (29 Nov 2026).
+  const myGroups = useMyGroups();
+  const pinned = !!myGroups.data?.find((g) => g.id === group.id)?.pinnedAt;
+  const { togglePin } = useChatPin();
   return (
     <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-2 sm:px-4">
       <Link to="/messages" className={BACK} aria-label="Back to inbox">
@@ -244,6 +250,18 @@ function ThreadHeader({ group, onMembers }: { group: DmGroupDetail; onMembers: (
           <span className="sm:hidden">Event</span>
         </Link>
       )}
+      {/* Pin chat / Unpin chat (29 Nov 2026), in the same labelled menu a conversation's header has. */}
+      <ThreadMoreMenu dot={false}>
+        {(close) => (
+          <button type="button" role="menuitem" data-testid="thread-pin"
+            onClick={() => { close(); togglePin({ kind: 'group', id: group.id }, pinned); }}
+            className={MENU_ITEM}>
+            {pinned
+              ? <><PinOff className="h-4 w-4 text-gray-400" aria-hidden="true" /> {UNPIN_CHAT}</>
+              : <><Pin className="h-4 w-4 text-gray-400" aria-hidden="true" /> {PIN_CHAT}</>}
+          </button>
+        )}
+      </ThreadMoreMenu>
     </div>
   );
 }
