@@ -740,6 +740,7 @@ interface SummaryRow {
   last_from: string | null;
   last_name: string | null;
   last_status: string | null;
+  pinned_at: Date | null;
 }
 
 /**
@@ -751,7 +752,7 @@ interface SummaryRow {
  */
 function summarySql(oneGroup: boolean): string {
   return `SELECT g.id, g.name, g.type, g.pod_id, g.session_id, g.created_by, g.created_at,
-         me.role AS my_role,
+         me.role AS my_role, me.pinned_at,
          (SELECT COUNT(*)::int FROM dm_group_members c WHERE c.group_id = g.id) AS member_count,
          (SELECT COUNT(*)::int FROM direct_messages d
            WHERE d.group_id = g.id
@@ -773,7 +774,7 @@ function summarySql(oneGroup: boolean): string {
     ) last ON TRUE
     LEFT JOIN users lu ON lu.id = last.from_user_id
    WHERE me.user_id = $1${oneGroup ? ' AND g.id = $2' : ''}
-   ORDER BY COALESCE(last.created_at, me.joined_at) DESC, g.id DESC
+   ORDER BY me.pinned_at DESC NULLS LAST, COALESCE(last.created_at, me.joined_at) DESC, g.id DESC
    LIMIT ${LIST_MAX}`;
 }
 
@@ -785,10 +786,11 @@ function toSummary(r: SummaryRow): DmGroupSummary {
     id: r.id, name: r.name, type: r.type, podId: r.pod_id, sessionId: r.session_id, createdBy: r.created_by,
     createdAt: new Date(r.created_at).toISOString(), lastMessageAt: lastMessage?.at ?? null,
     memberCount: r.member_count, unreadCount: r.unread_count, lastMessage, myRole: r.my_role,
+    pinnedAt: r.pinned_at ? new Date(r.pinned_at).toISOString() : null,
   };
 }
 
-/** The groups a member is in, the most recent activity first (up to 100). */
+/** The groups a member is in, the ones they pinned first (the latest pin first), then the most recent activity (up to 100). */
 export async function listMyGroups(userId: string): Promise<DmGroupSummary[]> {
   const result = await query<SummaryRow>(summarySql(false), [userId]);
   return result.rows.map(toSummary);

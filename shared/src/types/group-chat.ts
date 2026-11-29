@@ -59,6 +59,8 @@ export interface DmGroupSummary {
   unreadCount: number;
   lastMessage: DmGroupLastMessage | null;
   myRole: DmGroupRole;
+  /** When this member pinned the group to the top of their Messages (29 Nov 2026); null when they have not. Theirs only. */
+  pinnedAt: string | null;
 }
 
 export interface DmGroupMember {

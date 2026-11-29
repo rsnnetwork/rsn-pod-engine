@@ -60,12 +60,18 @@ jest.mock('../../services/dm/meeting-call.service', () => ({
   cancelCallRequest: stand('cancelCallRequest', undefined),
   partnerPresence: stand('partnerPresence', 'online'),
 }));
+jest.mock('../../services/dm/chat-pin.service', () => ({
+  __esModule: true,
+  pinConversation: stand('pinConversation', { pinnedAt: null }),
+  unpinConversation: stand('unpinConversation', { pinnedAt: null }),
+}));
 jest.mock('../../services/presence/presence.service', () => ({ __esModule: true, presenceOf: jest.fn().mockResolvedValue({}) }));
 jest.mock('../../services/orchestration/handlers/dm-handlers', () => ({ __esModule: true, broadcastDmMessage: jest.fn() }));
 jest.mock('../../realtime/fanout', () => ({
   __esModule: true,
   fanoutDmConversation: jest.fn().mockResolvedValue(undefined),
   fanoutDmRead: jest.fn().mockResolvedValue(undefined),
+  fanoutOwnMessagesList: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../db', () => ({ query: jest.fn().mockResolvedValue({ rows: [] }), transaction: jest.fn(), __esModule: true }));
 
@@ -94,6 +100,8 @@ const routes: Array<{ method: Method; path: (id: string) => string; body?: objec
   { method: 'get', path: (id) => `/dm/conversations/${id}/messages`, says: CONVERSATION, service: 'listMessages' },
   { method: 'post', path: (id) => `/dm/conversations/${id}/read`, says: CONVERSATION, service: 'markRead' },
   { method: 'delete', path: (id) => `/dm/conversations/${id}`, says: CONVERSATION, service: 'deleteConversation' },
+  { method: 'put', path: (id) => `/dm/conversations/${id}/pin`, says: CONVERSATION, service: 'pinConversation' },
+  { method: 'delete', path: (id) => `/dm/conversations/${id}/pin`, says: CONVERSATION, service: 'unpinConversation' },
   { method: 'get', path: (id) => `/dm/conversations/${id}/meeting.ics`, says: CONVERSATION, service: 'getScheduling' },
   { method: 'get', path: (id) => `/dm/conversations/${id}/scheduling`, says: CONVERSATION, service: 'getScheduling' },
   { method: 'put', path: (id) => `/dm/conversations/${id}/scheduling/availability`, body: { windows: [SLOT] }, says: CONVERSATION, service: 'setAvailability' },

@@ -10,9 +10,11 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate';
 import { authenticate } from '../middleware/auth';
 import { conversationIdInPath, memberIdInPath, messageIdInPath, reactionInPath } from '../middleware/dm-path-ids';
+import { chatPinLimiter } from '../middleware/rateLimit';
 import * as dmService from '../services/dm/dm.service';
+import * as chatPinService from '../services/dm/chat-pin.service';
 import { broadcastDmMessage } from '../services/orchestration/handlers/dm-handlers';
-import { fanoutDmConversation, fanoutDmRead } from '../realtime/fanout';
+import { fanoutDmConversation, fanoutDmRead, fanoutOwnMessagesList } from '../realtime/fanout';
 import { query } from '../db';
 import { ApiResponse } from '@rsn/shared';
 
@@ -217,8 +219,47 @@ router.delete(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       await dmService.deleteConversation(req.params.id, req.user!.userId);
+      // 29 Nov 2026: the member's other tabs drop it (and the pin deleting it cleared) without a refresh.
+      void fanoutOwnMessagesList(req.user!.userId);
       const response: ApiResponse = { success: true, data: { message: 'Conversation deleted from your view' } };
       res.json(response);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ─── PUT / DELETE /dm/conversations/:id/pin — pin to the top of my Messages ─
+//
+// 29 Nov 2026 (Shradha: "Pin the chat option"). Private to the pinner, at most 3 chats with the group chats, and both
+// idempotent: pinning again keeps the first time, unpinning what is not pinned succeeds. Answers { pinnedAt }.
+
+router.put(
+  '/conversations/:id/pin',
+  authenticate,
+  chatPinLimiter,
+  conversationIdInPath,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await chatPinService.pinConversation(req.params.id, req.user!.userId);
+      void fanoutOwnMessagesList(req.user!.userId);
+      res.json({ success: true, data } satisfies ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.delete(
+  '/conversations/:id/pin',
+  authenticate,
+  chatPinLimiter,
+  conversationIdInPath,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await chatPinService.unpinConversation(req.params.id, req.user!.userId);
+      void fanoutOwnMessagesList(req.user!.userId);
+      res.json({ success: true, data } satisfies ApiResponse);
     } catch (err) {
       next(err);
     }

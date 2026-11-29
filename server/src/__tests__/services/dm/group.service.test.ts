@@ -778,7 +778,7 @@ describe('listMyGroups', () => {
     expect(await listMyGroups(B)).toEqual([{
       id: GROUP, name: 'Follow-up crew', type: 'event', podId: null, sessionId: SESSION, createdBy: CREATOR,
       createdAt: NOW.toISOString(), lastMessageAt: new Date(NOW.getTime() + 60_000).toISOString(),
-      memberCount: 12, unreadCount: 3, myRole: 'member',
+      memberCount: 12, unreadCount: 3, myRole: 'member', pinnedAt: null,
       lastMessage: { content: 'See you all next week', at: new Date(NOW.getTime() + 60_000).toISOString(), fromUserId: A, senderName: 'Ana Lopez' },
     }]);
     expect(callTo(mockPool, SUMMARY)![1]).toEqual([B]);
@@ -813,10 +813,10 @@ describe('listMyGroups', () => {
     expect(sql).toMatch(/LEFT JOIN LATERAL \( SELECT d\.content, d\.created_at, d\.from_user_id FROM direct_messages d WHERE d\.group_id = g\.id AND d\.created_at >= me\.joined_at AND NOT EXISTS/);
   });
 
-  it('puts the most recent activity first (for a member with nothing to read yet, when they joined) and reads a bounded list', async () => {
+  it('puts the groups the reader pinned first (the latest pin first), then the most recent activity (for a member with nothing to read yet, when they joined), and reads a bounded list', async () => {
     pool([[SUMMARY, []]]);
     await listMyGroups(B);
-    expect(flat(callTo(mockPool, SUMMARY)![0])).toMatch(/ORDER BY COALESCE\(last\.created_at, me\.joined_at\) DESC, g\.id DESC LIMIT 100/);
+    expect(flat(callTo(mockPool, SUMMARY)![0])).toMatch(/ORDER BY me\.pinned_at DESC NULLS LAST, COALESCE\(last\.created_at, me\.joined_at\) DESC, g\.id DESC LIMIT 100/);
   });
 });
 

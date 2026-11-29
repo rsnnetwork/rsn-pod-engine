@@ -148,8 +148,10 @@ const timeOf = (at: string | null) => (at ? Date.parse(at) : Number.NEGATIVE_INF
  * The inbox: one-to-one conversations and groups in one list, the latest activity first. A conversation's is its last
  * message (none yet: last, as the server lists them); a group's is its last message the reader can see, or when it was
  * started. The sort is stable, so each list keeps the server's own order between equal times, conversations first.
+ * The chats the member pinned come before all of these (29 Nov 2026), the most recently pinned first, whatever their
+ * activity: a pinned chat that gets a new message stays where its pin puts it.
  */
-export function mergeInbox<C extends { conversationId: string; lastMessageAt: string | null }>(
+export function mergeInbox<C extends { conversationId: string; lastMessageAt: string | null; pinnedAt?: string | null }>(
   conversations: C[],
   groups: DmGroupSummary[],
 ): InboxRow<C>[] {
@@ -158,10 +160,18 @@ export function mergeInbox<C extends { conversationId: string; lastMessageAt: st
     ...groups.map((g): InboxRow<C> => ({ kind: 'group', key: `g:${g.id}`, at: g.lastMessageAt ?? g.createdAt, group: g })),
   ];
   return rows.sort((a, b) => {
+    const pa = timeOf(pinnedAtOf(a));
+    const pb = timeOf(pinnedAtOf(b));
+    if (pa !== pb) return pb > pa ? 1 : -1;
     const ta = timeOf(a.at);
     const tb = timeOf(b.at);
     return ta === tb ? 0 : tb > ta ? 1 : -1;
   });
+}
+
+/** When the member pinned the row's chat; null when they have not (or the server is one from before pins). */
+function pinnedAtOf<C extends { pinnedAt?: string | null }>(row: InboxRow<C>): string | null {
+  return (row.kind === 'dm' ? row.conversation.pinnedAt : row.group.pinnedAt) ?? null;
 }
 
 // ── The thread ───────────────────────────────────────────────────────────────

@@ -28,6 +28,11 @@ export const REPORT_REPEAT_HOURS = _REPORT_REPEAT_HOURS;
 import { GROUP_CHAT_MAX_MEMBERS as _GROUP_CHAT_MAX_MEMBERS, GROUP_CHAT_MIN_MEMBERS as _GROUP_CHAT_MIN_MEMBERS } from './types/group-chat';
 export const GROUP_CHAT_MAX_MEMBERS = _GROUP_CHAT_MAX_MEMBERS;
 export const GROUP_CHAT_MIN_MEMBERS = _GROUP_CHAT_MIN_MEMBERS;
+// Pinned chats (29 Nov 2026): the cap and its sentence are VALUES the client uses, so they get named exports too.
+export * from './types/chat-pin';
+import { CHAT_PINS_MAX as _CHAT_PINS_MAX, CHAT_PINS_FULL_MESSAGE as _CHAT_PINS_FULL_MESSAGE } from './types/chat-pin';
+export const CHAT_PINS_MAX = _CHAT_PINS_MAX;
+export const CHAT_PINS_FULL_MESSAGE = _CHAT_PINS_FULL_MESSAGE;
 export * from './types/onboarding';
 // Explicit named re-export alongside the `export *` above: bundlers that do
 // static CJS/ESM interop (Rollup/Vite) can't see through the `__exportStar`

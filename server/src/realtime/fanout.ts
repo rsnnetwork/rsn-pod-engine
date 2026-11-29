@@ -1017,6 +1017,21 @@ export async function fanoutGroupReadMark(userId: string): Promise<void> {
   }
 }
 
+/**
+ * A member pinned or unpinned a chat, or deleted a conversation from their own view (29 Nov 2026): only their own
+ * Messages list moves (user:<id>:dms, which the conversations and the group rows both read), on every tab and device
+ * they have open. A pin is private, so nobody else is told; deleting is for one's own view only, so the same.
+ */
+export async function fanoutOwnMessagesList(userId: string): Promise<void> {
+  const io = getRealtimeIo();
+  if (!io) return;
+  try {
+    await emitEntities(io, [userId], [E.userDms(userId)]);
+  } catch (err) {
+    logger.warn({ err, userId }, 'fanoutOwnMessagesList: failed to fan out');
+  }
+}
+
 // ─── Permissions + roster (the two surviving bespoke events) ────────────────
 //
 // Phase 5 preserves `permissions:updated` and `roster:changed` because
