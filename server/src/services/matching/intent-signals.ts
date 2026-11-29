@@ -209,6 +209,22 @@ const STOP = new Set([
   // profiles shared with a fish-farming agent, and it made them close matches.
   'hands', 'hand', 'based', 'passionate', 'currently', 'focus', 'focused',
   'expertise', 'professional', 'professionals', 'years', 'year',
+  // 29 Nov 2026: Q1 takes the member's own sentence (up to 500 characters), and a For You card on production read
+  // "matches their profile: because". Sentence filler: connectives, adverbs, conversation verbs and contractions.
+  'because', 'since', 'while', 'though', 'although', 'unless', 'until', 'after', 'before', 'again', 'still',
+  'even', 'such', 'there', 'here', 'whether', 'either', 'neither', 'whenever', 'wherever', 'whoever', 'whatever',
+  'through', 'during', 'without', 'within', 'across', 'among', 'around', 'along', 'towards', 'toward', 'upon',
+  'another', 'every', 'few', 'several', 'maybe', 'perhaps', 'please', 'thanks', 'thank', 'etc', 'yes', 'yet',
+  'ago', 'too', 'only', 'per', 'now', 'soon', 'today', 'already', 'always', 'never', 'often', 'sometimes',
+  'together', 'especially', 'hopefully', 'ideally', 'actually', 'probably', 'definitely', 'simply', 'quite',
+  'something', 'anything', 'everything', 'nothing', 'somewhere', 'anywhere', 'everywhere',
+  'done', 'did', 'said', 'say', 'says', 'tell', 'telling', 'talk', 'talking', 'chat', 'ask', 'asking', 'hear',
+  'see', 'seeing', 'think', 'thinking', 'feel', 'try', 'trying', 'keep', 'put', 'set', 'got', 'went', 'made',
+  'found', 'met', 'wanted', 'needed', 'looked', 'liked', 'loved', 'wish', 'hope', 'hoping', 'suits', 'suit',
+  'possible', 'similar', 'different', 'various', 'certain', 'specific', 'specifically', 'particular',
+  'particularly', 'general', 'generally', 'whose', 'myself', 'yourself', 'themselves',
+  'him', 'she', 'mine', 'yours', 'ours', 'theirs', 'let', 'lets', 'don', 'doesn', 'didn', 'isn', 'aren',
+  'wasn', 'cannot', 'ive',
 ]);
 
 /** Lowercased, de-duped word tokens (length >= 3, stopwords dropped). */

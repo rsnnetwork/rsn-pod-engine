@@ -90,6 +90,19 @@ describe('tokenizeTerms + termOverlap', () => {
     expect(termOverlap(tokenizeTerms(['founders']), tokenizeTerms(['Software Engineer']))).toBe(0);
     expect(termOverlap([], ['investor'])).toBe(0);
   });
+  // 29 Nov 2026: Q1 now takes up to 500 characters of the member's own sentence. On production a For You card read
+  // "What you're looking for matches their profile: because". Sentence filler must never be a matching word.
+  it('keeps only the specific words of a written sentence', () => {
+    const sentence = "People who know aquaponics, because I'd really love to talk with someone who has done it before. "
+      + 'Maybe they could also tell me about it, since there is nothing similar here, and hopefully we will meet soon or whenever suits.';
+    expect(tokenizeTerms([sentence])).toEqual(['aquaponics']);
+  });
+  it('a shared filler word is no overlap', () => {
+    expect(termOverlap(
+      tokenizeTerms(['Founders in fintech, because I want to learn from them']),
+      tokenizeTerms(['I moved to Lisbon because of the weather']),
+    )).toBe(0);
+  });
 });
 
 describe('intentAlignmentScore', () => {
