@@ -50,7 +50,7 @@ describe('the bubble look (L9)', () => {
   it('a link in any bubble is the bubble\'s own colour, underlined, never red (fix round 1): 1:1, group and live chat', () => {
     expect(BUBBLE_LINK).toBe('break-all underline underline-offset-2 hover:opacity-80');
     expect(BUBBLE_LINK).not.toMatch(/text-|red/);
-    expect(read('features/messages/MessagesPage.tsx')).toContain('<Linkify text={localizeMeetingText(m.content)} className={BUBBLE_LINK} />');
+    expect(read('features/messages/MessagesPage.tsx')).toContain('<Linkify text={localizeMeetingText(m.content, undefined, partnerClock)} className={BUBBLE_LINK} />');
     expect(read('features/messages/GroupThread.tsx')).toContain('<Linkify text={m.content} className={BUBBLE_LINK} />');
     expect(read('features/live/ChatPanel.tsx')).toContain('<Linkify text={msg.message} className={BUBBLE_LINK} />');
   });

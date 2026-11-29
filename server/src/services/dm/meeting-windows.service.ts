@@ -15,7 +15,7 @@ import { query, transaction } from '../../db';
 import config from '../../config';
 import logger from '../../config/logger';
 import { AppError, ConflictError, NotFoundError } from '../../middleware/errors';
-import { ErrorCodes, type InviteEmailState } from '@rsn/shared';
+import { ErrorCodes, canonicalTimeZone, type InviteEmailState } from '@rsn/shared';
 import * as dmService from './dm.service';
 import { REQUEST_MESSAGE_MAX } from '../poke/request-message';
 import { combinedRequestMessage } from '../poke/request-text';
@@ -24,6 +24,7 @@ import { INVITE_WAIT_MS, claimInvite, readInviteEmail, settleInvite, waitAtMost 
 import { meetingTime } from '../meetings/meeting-time';
 import { CURRENT_MEETING_ID, lockConversation } from '../meetings/current-meeting';
 import { canVideoCall } from './call-eligibility';
+import { activeMemberSql } from '../users/active-member';
 
 export const DAYPARTS = ['morning', 'afternoon', 'evening'] as const;
 export type Daypart = typeof DAYPARTS[number];
@@ -76,10 +77,17 @@ export interface ConversationScheduling {
   /** 1 Nov 2026 (L12): the viewer may ring the other person for a video call now, held meeting or
    *  not: the two are connected, neither has blocked the other, both are members (call-eligibility.ts). */
   canCall: boolean;
+  /**
+   * 29 Nov 2026 (Shradha: "convert the time to the other person's time zone too"): the zone saved on the OTHER
+   * participant's profile, so the scheduler and the thread can show their local time beside the reader's. Only a real
+   * zone, spelled as the runtime spells it; null when they saved none, saved one that is not a zone, or are no longer
+   * a member. Only a participant gets this answer (requireParticipant); no public card or search result carries it.
+   */
+  partnerTimeZone: string | null;
 }
 
-/** The scheduling answer as it is built from the conversation alone, before canCall is asked. */
-type SchedulingCore = Omit<ConversationScheduling, 'canCall'>;
+/** The scheduling answer as it is built from the conversation alone, before canCall and the partner's zone are read. */
+type SchedulingCore = Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone'>;
 
 export type MeetingKind = 'audio' | 'video';
 
@@ -374,11 +382,21 @@ export async function getScheduling(conversationId: string, userId: string): Pro
     [conversationId],
   );
   const core = buildScheduling(conv, userId, rows.rows);
-  const [canCall, inviteEmail] = await Promise.all([
+  const [canCall, inviteEmail, partnerTimeZone] = await Promise.all([
     canVideoCall(userId, core.partnerId),
     core.confirmed ? readInviteEmail(core.confirmed.meetingId, userId) : Promise.resolve(null),
+    readPartnerTimeZone(core.partnerId),
   ]);
-  return { ...core, confirmed: core.confirmed ? { ...core.confirmed, inviteEmail } : null, canCall };
+  return { ...core, confirmed: core.confirmed ? { ...core.confirmed, inviteEmail } : null, canCall, partnerTimeZone };
+}
+
+/** The zone on the partner's profile when it is a real one and they are still a member, else null. */
+async function readPartnerTimeZone(partnerId: string): Promise<string | null> {
+  const r = await query<{ timezone: string | null }>(
+    `SELECT u.timezone FROM users u WHERE u.id = $1 AND ${activeMemberSql('u')}`,
+    [partnerId],
+  );
+  return canonicalTimeZone(r.rows[0]?.timezone);
 }
 
 /**

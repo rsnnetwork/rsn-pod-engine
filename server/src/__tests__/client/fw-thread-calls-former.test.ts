@@ -62,7 +62,7 @@ describe("a call line's own button (Call back, Call again, Call now, Join meetin
 describe('the wiring', () => {
   it('the thread hands the banner whether the other person is a former member and the video rule', () => {
     expect(read('features/messages/MessagesPage.tsx')).toMatch(
-      /<ThreadMeetingBanner conversationId=\{activeConv\.conversationId\} onCallNow=\{startCall\} former=\{readOnly\} canCall=\{canCall\} \/>/);
+      /<ThreadMeetingBanner conversationId=\{activeConv\.conversationId\} onCallNow=\{startCall\} former=\{readOnly\} canCall=\{canCall\}( partner=\{partnerClock\})? \/>/);
     // 11 Nov 2026 (item 16): someone I blocked is treated the same way: nothing to join, call or schedule.
     expect(read('features/messages/MessagesPage.tsx')).toContain('const readOnly = otherIsFormer || blockedByMe;');
   });

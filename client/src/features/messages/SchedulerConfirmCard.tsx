@@ -6,12 +6,14 @@
 
 import type { RefObject } from 'react';
 import { Check, Phone, Video } from 'lucide-react';
-import { MAX_DURATION, MIN_DURATION, meetingLength, slotLabel } from './scheduler-flow';
+import { MAX_DURATION, MIN_DURATION, meetingLength, partnerTime, slotLabel, type PartnerClock } from './scheduler-flow';
 
 interface Props {
   cardRef: RefObject<HTMLDivElement>;
   slot: string;
   zone: string;
+  /** The other person's clock: their time under mine when it differs (29 Nov 2026). */
+  partner?: PartnerClock | null;
   /** The zone named for the reader: "Central European Time (CET)". */
   zoneText: string;
   /** A meeting stands: this card moves it. */
@@ -33,15 +35,17 @@ interface Props {
 }
 
 export default function SchedulerConfirmCard({
-  cardRef, slot, zone, zoneText, moving, reason, durationText, onDuration, kind, onKind,
+  cardRef, slot, zone, partner, zoneText, moving, reason, durationText, onDuration, kind, onKind,
   busy, sendingThis, canRemove, onConfirm, onCancel, onRemove,
 }: Props) {
   const minutes = meetingLength(durationText);
   const label = slotLabel(slot, zone);
+  const theirTime = partnerTime(slot, zone, partner);
   return (
     <div ref={cardRef} className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2.5" data-testid="confirm-card">
       <div>
         <p className="text-sm font-semibold text-emerald-900">{label}</p>
+        {theirTime && <p className="text-xs font-medium text-emerald-800" data-testid="confirm-partner-time">{theirTime}</p>}
         <p className="text-[11px] text-emerald-800">
           {moving ? 'Your meeting moves to this time. ' : ''}{zoneText}. They see it in their own time.
         </p>

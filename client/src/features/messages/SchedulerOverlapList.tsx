@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import { slotLabel } from './scheduler-flow';
+import { partnerTime, slotLabel, type PartnerClock } from './scheduler-flow';
 
 const PREVIEW = 8;
 
@@ -18,11 +18,13 @@ interface Props {
   onPick: (slot: string) => void;
   busy: boolean;
   zone: string;
+  /** The other person's clock: their time under each when it differs (29 Nov 2026). */
+  partner?: PartnerClock | null;
   /** The confirm card, when one is open. */
   card: ReactNode;
 }
 
-export default function SchedulerOverlapList({ standing, times, open, showAll, onShowAll, onPick, busy, zone, card }: Props) {
+export default function SchedulerOverlapList({ standing, times, open, showAll, onShowAll, onPick, busy, zone, partner, card }: Props) {
   const shown = showAll ? times : times.slice(0, PREVIEW);
   return (
     <div className="space-y-1.5" data-testid="overlap-list">
@@ -31,19 +33,25 @@ export default function SchedulerOverlapList({ standing, times, open, showAll, o
       </p>
       {card}
       <div className="flex flex-wrap gap-1.5">
-        {shown.filter(w => w !== open).map(w => (
-          <button
-            key={w}
-            type="button"
-            onClick={() => onPick(w)}
-            disabled={busy}
-            aria-label={`Confirm ${slotLabel(w, zone)}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-medium text-emerald-800 hover:bg-emerald-100 transition-colors"
-          >
-            <Check className="h-4 w-4" />
-            {slotLabel(w, zone)}
-          </button>
-        ))}
+        {shown.filter(w => w !== open).map(w => {
+          const theirTime = partnerTime(w, zone, partner);
+          return (
+            <button
+              key={w}
+              type="button"
+              onClick={() => onPick(w)}
+              disabled={busy}
+              aria-label={`Confirm ${slotLabel(w, zone)}${theirTime ? `, ${theirTime}` : ''}`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800 hover:bg-emerald-100 transition-colors"
+            >
+              <Check className="h-4 w-4 shrink-0" />
+              <span className="flex flex-col items-start leading-tight">
+                <span>{slotLabel(w, zone)}</span>
+                {theirTime && <span className="text-[11px] font-normal text-emerald-700" data-testid="overlap-partner-time">{theirTime}</span>}
+              </span>
+            </button>
+          );
+        })}
         {!showAll && times.length > PREVIEW && (
           <button
             type="button"

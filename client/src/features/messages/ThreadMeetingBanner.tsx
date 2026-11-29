@@ -9,16 +9,18 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarCheck, ChevronRight, Video, Phone } from 'lucide-react';
 import { E } from '@/realtime/entities';
 import api from '@/lib/api';
-import { isMeetingOver, viewerZone, whenWithZone } from './scheduler-flow';
+import { isMeetingOver, partnerTime, viewerZone, whenWithZone, type PartnerClock } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
 import { meetingBannerAction } from './thread-call-rules';
 
-export default function ThreadMeetingBanner({ conversationId, onCallNow, former, canCall }: {
+export default function ThreadMeetingBanner({ conversationId, onCallNow, former, canCall, partner }: {
   conversationId: string; onCallNow?: (kind: 'audio' | 'video') => void;
   /** The other person is no longer a member of REASON: nothing to join or call. */
   former: boolean;
   /** A video call may ring (the scheduling answer's canCall). */
   canCall: boolean;
+  /** The other person's clock: their time under mine when it differs (29 Nov 2026). */
+  partner?: PartnerClock | null;
 }) {
   const navigate = useNavigate();
   const { data } = useQuery<Scheduling>({
@@ -35,6 +37,7 @@ export default function ThreadMeetingBanner({ conversationId, onCallNow, former,
   // "Call now" after an ended meeting only when that call may ring; otherwise they pick a new time instead.
   const action = meetingBannerAction({ over, kind, callsUnlocked: !!data?.callsUnlocked, canCall, former });
   if (!action) return null;
+  const theirTime = over ? null : partnerTime(c.startAt, zone, partner);
   const summary = (
     <>
       <CalendarCheck className={`h-4 w-4 shrink-0 ${over ? 'text-gray-400' : 'text-emerald-600'}`} />
@@ -45,6 +48,9 @@ export default function ThreadMeetingBanner({ conversationId, onCallNow, former,
         <span className={`block truncate text-[11px] ${over ? 'text-gray-500' : 'text-emerald-700'}`}>
           {over ? `${callWord} · ${whenWithZone(c.startAt, zone)}` : `${callWord} · ${c.durationMin} min`}
         </span>
+        {theirTime && (
+          <span className="block truncate text-[11px] text-emerald-700" data-testid="banner-partner-time">{theirTime}</span>
+        )}
       </span>
     </>
   );

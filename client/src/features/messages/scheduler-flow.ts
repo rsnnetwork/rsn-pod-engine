@@ -173,9 +173,77 @@ const ISO_INSTANT_RE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z/g;
 /**
  * A thread line like "📅 Meeting confirmed: 2026-09-10T13:30:00Z · 20 min video call" is one shared text for both
  * people; each reader sees the instant on their own clock, with the zone. The thread bubble and the inbox preview.
+ * With the other person's clock (the thread, 29 Nov 2026) and a different time there, their time follows in brackets:
+ * "Sun 25 Oct, 13:00 CET (08:00 for Christof)".
  */
-export function localizeMeetingText(text: string, zone: string = viewerZone()): string {
-  return text.replace(ISO_INSTANT_RE, (iso) => whenWithZone(iso, zone));
+export function localizeMeetingText(text: string, zone: string = viewerZone(), partner?: PartnerClock | null): string {
+  return text.replace(ISO_INSTANT_RE, (iso) => {
+    const theirs = partnerTime(iso, zone, partner);
+    return theirs ? `${whenWithZone(iso, zone)} (${theirs})` : whenWithZone(iso, zone);
+  });
+}
+
+// ---- the other person's clock (29 Nov 2026, Shradha: "convert the time to the other person's time zone too") -------
+
+/** The other person in a conversation, for their local time beside the reader's: their first name and saved zone. */
+export interface PartnerClock { name: string; zone: string }
+
+/** How many minutes the zone's clock is ahead of UTC at this instant (negative behind), summer time as it is then. */
+export function zoneOffsetMinutes(ms: number, zone: string): number {
+  const w = wallClock(ms, zone);
+  const minute = Math.floor(ms / 60_000) * 60_000;
+  return Math.round((Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute) - minute) / 60_000);
+}
+
+/** The place a zone is named after: "New York" for America/New_York, "Buenos Aires" for America/Argentina/Buenos_Aires. */
+export function zoneCity(zone: string): string {
+  return (zone.split('/').pop() || zone).replace(/_/g, ' ');
+}
+
+/** "6 hours behind you", "1 hour ahead of you", "4 hours 30 minutes ahead of you". */
+export function offsetPhrase(diffMinutes: number): string {
+  const size = Math.abs(diffMinutes);
+  const hours = Math.floor(size / 60);
+  const minutes = size % 60;
+  const amount = [
+    hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
+    minutes ? `${minutes} minute${minutes === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' ');
+  return `${amount} ${diffMinutes > 0 ? 'ahead of' : 'behind'} you`;
+}
+
+/** The partner's clock, when it is one this runtime can read and they have a name to be called by. */
+function readableClock(partner: PartnerClock | null | undefined): PartnerClock | null {
+  if (!partner || !partner.name.trim() || !partner.zone || !knownZone(partner.zone)) return null;
+  return partner;
+}
+
+/** How far the partner's clock is from the reader's at this instant, in minutes; 0 when they read the same. */
+function clockGap(ms: number, zone: string, partner: PartnerClock): number {
+  return zoneOffsetMinutes(ms, partner.zone) - zoneOffsetMinutes(ms, zone);
+}
+
+/**
+ * The partner's local time at an instant, for a line under the reader's own: "15:00 for Christof", or "09:00 Wed for
+ * Christof" when it is another day there. Null when their clock reads the same as the reader's at that instant (Berlin
+ * and Paris, or one zone), when there is no partner zone, or when it is not one this runtime knows.
+ */
+export function partnerTime(at: string | number, zone: string, partner: PartnerClock | null | undefined): string | null {
+  const clock = readableClock(partner);
+  const ms = instant(at);
+  if (!clock || Number.isNaN(ms) || clockGap(ms, zone, clock) === 0) return null;
+  const theirs = wallClock(ms, clock.zone);
+  const otherDay = dayKeyOf(ms, clock.zone) !== dayKeyOf(ms, zone);
+  return `${pad(theirs.hour)}:${pad(theirs.minute)}${otherDay ? ` ${WEEKDAYS[theirs.weekday]}` : ''} for ${clock.name.trim()}`;
+}
+
+/** The line under the reader's own zone: "Christof is in New York (6 hours behind you)." Null when the clocks agree. */
+export function partnerZoneLine(zone: string, partner: PartnerClock | null | undefined, at: number): string | null {
+  const clock = readableClock(partner);
+  if (!clock) return null;
+  const gap = clockGap(at, zone, clock);
+  if (gap === 0) return null;
+  return `${clock.name.trim()} is in ${zoneCity(clock.zone)} (${offsetPhrase(gap)}).`;
 }
 
 /** A calendar day on the day strip: "Sun" over "25 Oct". */

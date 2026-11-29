@@ -12,7 +12,7 @@
 
 import { CalendarCheck, CalendarClock, Clock, Video, Phone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { isMeetingOver, slotLabel, viewerZone } from './scheduler-flow';
+import { isMeetingOver, partnerTime, slotLabel, viewerZone, type PartnerClock } from './scheduler-flow';
 import SheepAvatar from '@/components/brand/SheepAvatar';
 import AddToCalendar from '@/components/calendar/AddToCalendar';
 import { meetingEntry } from '@/components/calendar/calendar-links';
@@ -79,6 +79,8 @@ interface Props {
   /** Who is reading, and the other person's first name: the introduction card is worded for its reader. */
   viewerId?: string;
   partnerName?: string;
+  /** The other person's clock: their time under mine on a meeting's time when it differs (29 Nov 2026). */
+  partnerClock?: PartnerClock | null;
 }
 
 /**
@@ -98,7 +100,7 @@ const sameInstant = (a: string | null | undefined, b: string | null | undefined)
 
 export default function SystemMessageCard({
   content, meta, liveSlots, onPickSlot, onOpenScheduler, meetingConfirmed, calendar,
-  onCallNow, callsUnlocked, canCall, former, meetingOver, currentMeeting, viewerId, partnerName,
+  onCallNow, callsUnlocked, canCall, former, meetingOver, currentMeeting, viewerId, partnerName, partnerClock,
 }: Props) {
   const navigate = useNavigate();
 
@@ -132,6 +134,7 @@ export default function SystemMessageCard({
     const invite = calendar ? inviteLine(calendar.inviteEmail, !!meta.movedFrom, 'card') : null;
     const emailed = inviteEmailed(calendar?.inviteEmail);
     const action = meetingBannerAction({ over, kind: meta.meetingType, callsUnlocked: !!callsUnlocked, canCall: !!canCall, former: !!former });
+    const theirTime = settled ? null : partnerTime(meta.startAt, viewerZone(), partnerClock);
     return (
       // The deck puts the sheep in message threads, matched pose, on exactly
       // this moment: "MATCHED - match found; meeting confirmed in the chat."
@@ -147,6 +150,7 @@ export default function SystemMessageCard({
           {meta.movedFrom ? 'Meeting moved' : 'Meeting confirmed'}
         </p>
         <p className="text-sm text-emerald-900">{localWhen(meta.startAt)}</p>
+        {theirTime && <p className="text-[11px] text-emerald-800" data-testid="card-partner-time">{theirTime}</p>}
         {meta.movedFrom && (
           <p className="text-[11px] text-emerald-700 line-through decoration-emerald-400">
             {localWhen(meta.movedFrom)}
@@ -218,17 +222,21 @@ export default function SystemMessageCard({
         <p className="text-sm text-[#1a1a2e]">You are both free. Pick one to confirm.</p>
         {!meetingConfirmed && !former && (slots.length > 0 || onOpenScheduler) && (
           <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-            {slots.map(s => (
-              <button
-                key={s}
-                type="button"
-                data-scheduler-trigger
-                onClick={() => onPickSlot?.(s)}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
-              >
-                {localWhen(s)}
-              </button>
-            ))}
+            {slots.map(s => {
+              const theirTime = partnerTime(s, viewerZone(), partnerClock);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  data-scheduler-trigger
+                  onClick={() => onPickSlot?.(s)}
+                  className="inline-flex min-h-[44px] flex-col items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+                >
+                  <span>{localWhen(s)}</span>
+                  {theirTime && <span className="text-[11px] font-normal text-emerald-700" data-testid="card-partner-time">{theirTime}</span>}
+                </button>
+              );
+            })}
             {onOpenScheduler && (
               <button
                 type="button"
