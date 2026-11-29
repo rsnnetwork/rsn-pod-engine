@@ -103,7 +103,7 @@ describe('busy is a hint, never a block, and booking never needs a calendar', ()
     expect(grid).toContain('onClick={() => onPress(state, key)}');
     expect(grid).not.toMatch(/disabled=\{[^}]*isBusy/);
     expect(grid).toMatch(/isBusy \? 'rsn-busy-stripes' : ''/);
-    expect(grid).toContain("aria-label={cellAriaLabel(state, labels[i]) + (isBusy ? BUSY_ARIA_SUFFIX : '')}");
+    expect(grid).toMatch(/aria-label=\{cellAriaLabel\(state, labels\[i\]\) \+ (\(theirTime \? [^\n]+ : ''\) \+ )?\(isBusy \? BUSY_ARIA_SUFFIX : ''\)\}/);
   });
 
   it('saving times and confirming a meeting do not read a calendar', () => {

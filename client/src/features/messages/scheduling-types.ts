@@ -21,6 +21,8 @@ export interface Scheduling {
   schedulingUpdated?: boolean;
   /** Calls unlock once this pair's first scheduled meeting has happened. */
   callsUnlocked?: boolean;
+  /** The zone saved on the other person's profile (29 Nov 2026): a real zone, or null when unknown. */
+  partnerTimeZone?: string | null;
 }
 
 export const schedulingKey = (conversationId: string) => ['meetingScheduling', conversationId] as const;

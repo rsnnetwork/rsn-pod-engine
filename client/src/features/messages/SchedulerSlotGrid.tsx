@@ -25,6 +25,8 @@ interface Props {
   /** The day's times that have not started, earliest first, and the words on each. */
   slots: readonly string[];
   labels: readonly string[];
+  /** The other person's time at each, when their clock differs ("15:00 for Christof"), else null (29 Nov 2026). */
+  partnerLines?: readonly (string | null)[];
   mine: ReadonlySet<string>;
   saved: ReadonlySet<string>;
   theirs: ReadonlySet<string>;
@@ -38,7 +40,9 @@ interface Props {
   busy?: ReadonlySet<string>;
 }
 
-export default function SchedulerSlotGrid({ gridRef, dayKey, slots, labels, mine, saved, theirs, booked, flashKey, onPress, busy }: Props) {
+export default function SchedulerSlotGrid({
+  gridRef, dayKey, slots, labels, partnerLines, mine, saved, theirs, booked, flashKey, onPress, busy,
+}: Props) {
   return (
     <div
       ref={gridRef}
@@ -54,6 +58,7 @@ export default function SchedulerSlotGrid({ gridRef, dayKey, slots, labels, mine
             const state = cellState({ key, mine, saved, theirs, booked });
             const isBusy = busy?.has(key) === true;
             const text = cellText(state) || (isBusy ? BUSY_CELL_WORD : '');
+            const theirTime = partnerLines?.[i] ?? null;
             return (
               <button
                 key={key}
@@ -61,14 +66,19 @@ export default function SchedulerSlotGrid({ gridRef, dayKey, slots, labels, mine
                 data-slot={key}
                 onClick={() => onPress(state, key)}
                 aria-pressed={state === 'agreed' || state === 'booked' ? undefined : mine.has(key)}
-                aria-label={cellAriaLabel(state, labels[i]) + (isBusy ? BUSY_ARIA_SUFFIX : '')}
+                aria-label={cellAriaLabel(state, labels[i]) + (theirTime ? `, ${theirTime}` : '') + (isBusy ? BUSY_ARIA_SUFFIX : '')}
                 data-busy={isBusy ? 'true' : undefined}
-                className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 leading-tight transition-colors ${
+                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-0.5 text-center leading-tight transition-colors ${
                   CELL_CLASS[state]
                 } ${isBusy ? 'rsn-busy-stripes' : ''} ${flashKey === key ? 'ring-2 ring-rsn-red ring-offset-1' : ''}`}
               >
                 <span className="text-xs font-semibold">{labels[i]}</span>
                 {text && <span className="text-[10px]">{text}</span>}
+                {theirTime && (
+                  <span className="max-w-full text-[10px] opacity-80 [overflow-wrap:anywhere]" data-testid="slot-partner-time" aria-hidden="true">
+                    {theirTime}
+                  </span>
+                )}
               </button>
             );
           })}

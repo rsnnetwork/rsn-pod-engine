@@ -283,6 +283,62 @@ describe('getScheduling', () => {
   });
 });
 
+// 29 Nov 2026 (Shradha): the scheduler shows the other person's local time too, so the answer carries the zone saved
+// on THEIR profile: a real zone, spelled as the runtime spells it, or null.
+describe('getScheduling partnerTimeZone', () => {
+  /** Arm the conversation with the partner's users row answering the zone read (or no row: not an active member). */
+  function armPartner(row: { timezone: string | null } | null) {
+    const zoneReads: Array<{ sql: string; params: unknown[] }> = [];
+    mockQuery.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (/FROM dm_conversations WHERE id/.test(sql)) return Promise.resolve({ rows: [CONV] });
+      if (/FROM meeting_availability/.test(sql)) return Promise.resolve({ rows: [] });
+      if (/SELECT u\.timezone FROM users u/.test(sql)) {
+        zoneReads.push({ sql, params });
+        return Promise.resolve({ rows: row ? [row] : [] });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+    return zoneReads;
+  }
+
+  it("is the other participant's saved zone, read for the partner and only while they are an active member", async () => {
+    const reads = armPartner({ timezone: 'America/New_York' });
+    const s = await getScheduling('conv-1', 'u-a');
+    expect(s.partnerTimeZone).toBe('America/New_York');
+    expect(reads).toHaveLength(1);
+    expect(reads[0].params).toEqual(['u-b']);
+    expect(reads[0].sql).toMatch(/u\.status = 'active'/);
+  });
+
+  it('reads the other side for side B', async () => {
+    const reads = armPartner({ timezone: 'Asia/Kolkata' });
+    expect((await getScheduling('conv-1', 'u-b')).partnerTimeZone).toBe('Asia/Kolkata');
+    expect(reads[0].params).toEqual(['u-a']);
+  });
+
+  it('is spelled as the runtime spells the zone', async () => {
+    armPartner({ timezone: 'europe/berlin' });
+    expect((await getScheduling('conv-1', 'u-a')).partnerTimeZone).toBe('Europe/Berlin');
+  });
+
+  it.each([
+    ['no saved zone', { timezone: null }],
+    ['an empty zone', { timezone: '' }],
+    ['a zone that is not one', { timezone: 'Mars/Olympus_Mons' }],
+    ['an offset, not a zone', { timezone: '+05:30' }],
+    ['a former member (no active row)', null],
+  ])('is null for %s', async (_label, row) => {
+    armPartner(row);
+    expect((await getScheduling('conv-1', 'u-a')).partnerTimeZone).toBeNull();
+  });
+
+  it('a stranger to the conversation gets no zone read at all', async () => {
+    const reads = armPartner({ timezone: 'America/New_York' });
+    await expect(getScheduling('conv-1', 'u-intruder')).rejects.toMatchObject({ statusCode: 403 });
+    expect(reads).toHaveLength(0);
+  });
+});
+
 // ── Availability-change dot (W-meet, 8 Sep 2026) ─────────────────────────────
 describe('schedulingUpdated dot', () => {
   const older = new Date('2026-09-07T10:00:00Z');

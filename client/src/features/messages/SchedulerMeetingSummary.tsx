@@ -10,7 +10,7 @@ import { meetingEntry } from '@/components/calendar/calendar-links';
 import { conversationMeetingFile, meetingFile } from '@/components/calendar/calendar-files';
 import { inviteEmailed, inviteLine } from '@/components/calendar/invite-words';
 import { useConversationPartner } from './thread/useConversationPartner';
-import { isSlotKey, dayLabel, slotLabel, whenWithZone } from './scheduler-flow';
+import { isSlotKey, dayLabel, partnerTime, slotLabel, whenWithZone, type PartnerClock } from './scheduler-flow';
 import type { Scheduling } from './scheduling-types';
 
 /** Any key in words: a slot on the reader's clock, or a legacy day part ("Wed 22 Jul, evening"). */
@@ -25,15 +25,18 @@ interface Props {
   meeting: NonNullable<Scheduling['confirmed']>;
   over: boolean;
   zone: string;
+  /** The other person's clock: their time under mine when it differs (29 Nov 2026). */
+  partnerClock?: PartnerClock | null;
 }
 
-export default function SchedulerMeetingSummary({ conversationId, meeting, over, zone }: Props) {
+export default function SchedulerMeetingSummary({ conversationId, meeting, over, zone, partnerClock }: Props) {
   const navigate = useNavigate();
   const partner = useConversationPartner(conversationId);
   const kind = meeting.type ?? 'video';
   const callWord = meeting.type === 'audio' ? 'Audio call' : 'Video call';
   const invite = inviteLine(meeting.inviteEmail, false, 'card');
   const emailed = inviteEmailed(meeting.inviteEmail);
+  const theirTime = meeting.startAt && !over ? partnerTime(meeting.startAt, zone, partnerClock) : null;
   return (
     <div className={`rounded-lg border px-3 py-2.5 ${over ? 'bg-gray-50 border-gray-200' : 'bg-emerald-50 border-emerald-200'}`}>
       <div className="flex items-center gap-2">
@@ -51,6 +54,7 @@ export default function SchedulerMeetingSummary({ conversationId, meeting, over,
           <p className="text-xs text-emerald-700">
             {callWord} · {meeting.durationMin} minutes · shown in your local time
           </p>
+          {theirTime && <p className="text-xs text-emerald-700" data-testid="summary-partner-time">{theirTime}</p>}
           {invite && <p className="text-xs font-medium text-emerald-800" data-testid="invite-line">{invite}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button

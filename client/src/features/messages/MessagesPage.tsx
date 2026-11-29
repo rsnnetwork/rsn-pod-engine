@@ -14,7 +14,7 @@ import { ArrowLeft, SmilePlus, Trash2, MessageSquare, CalendarClock, ShieldAlert
 import MeetingScheduler, { type SchedulerHandle } from './MeetingScheduler';
 import ThreadMeetingBanner from './ThreadMeetingBanner';
 import { messageCallAction } from './thread-call-rules';
-import { confirmable, isMeetingOver, localizeMeetingText } from './scheduler-flow';
+import { confirmable, isMeetingOver, localizeMeetingText, type PartnerClock } from './scheduler-flow';
 import SystemMessageCard, { type DmMessageKind } from './SystemMessageCard';
 import { CallRequestModal } from './CallRequest';
 import CallButton from '@/features/calls/CallButton';
@@ -341,6 +341,7 @@ export default function MessagesPage() {
       schedulingUpdated?: boolean;
       callsUnlocked?: boolean;
       canCall?: boolean;
+      partnerTimeZone?: string | null;
       overlap?: string[];
       confirmed?: {
         type?: 'audio' | 'video' | null; startAt?: string | null; durationMin?: number | null;
@@ -516,6 +517,12 @@ export default function MessagesPage() {
   const otherIsFormer = !!activeConv?.otherIsFormerMember;
   // Nothing can be sent to them and they cannot be called: a former member, or someone I blocked (11 Nov 2026).
   const readOnly = otherIsFormer || blockedByMe;
+  // Their clock beside mine on every meeting time (29 Nov 2026, Shradha): their first name, as the thread calls them,
+  // and the zone their profile saves. Null with a former member, or when they saved no zone.
+  const partnerFirstName = headerContext?.otherDisplayName?.trim().split(/\s+/)[0];
+  const partnerClock: PartnerClock | null = !otherIsFormer && partnerFirstName && scheduling?.partnerTimeZone
+    ? { name: partnerFirstName, zone: scheduling.partnerTimeZone }
+    : null;
 
   // The box took the focus: a phone keyboard is opening, and the thread could scroll out from under it (Phase A).
   const pinNewest = () => { setTimeout(() => threadEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 250); };
@@ -904,7 +911,7 @@ export default function MessagesPage() {
 
             {/* Confirmed meeting — always pinned so both people see it in the
                 chat, with Join, not buried in the scheduler (Ali, 8 Sep 2026). */}
-            {activeConv && <ThreadMeetingBanner conversationId={activeConv.conversationId} onCallNow={startCall} former={readOnly} canCall={canCall} />}
+            {activeConv && <ThreadMeetingBanner conversationId={activeConv.conversationId} onCallNow={startCall} former={readOnly} canCall={canCall} partner={partnerClock} />}
 
 
             {/* Availability grid — collapsible so the thread stays primary. Gone
@@ -923,6 +930,7 @@ export default function MessagesPage() {
                   conversationId={activeConv.conversationId}
                   confirmRequest={confirmRequest}
                   focusFirstPick={rescheduling}
+                  partner={partnerClock}
                   onClose={() => { setSchedulerOpen(false); setConfirmRequest(null); setRescheduling(false); }}
                 />
               </div>
@@ -971,7 +979,7 @@ export default function MessagesPage() {
                       elements.push(
                         <div key={m.id} data-message-id={m.id}>
                           <SystemMessageCard
-                            content={localizeMeetingText(m.content)}
+                            content={localizeMeetingText(m.content, undefined, partnerClock)}
                             meta={m.systemMeta}
                             liveSlots={scheduling ? confirmable(scheduling.overlap ?? [], Date.now()) : undefined}
                             meetingConfirmed={!!scheduling?.confirmed}
@@ -986,6 +994,7 @@ export default function MessagesPage() {
                             currentMeeting={scheduling ? (scheduling.confirmed ? { startAt: scheduling.confirmed.startAt ?? null } : null) : undefined}
                             viewerId={myUserId}
                             partnerName={headerContext?.otherDisplayName?.trim().split(/\s+/)[0]}
+                            partnerClock={partnerClock}
                           />
                         </div>,
                       );
@@ -1076,7 +1085,7 @@ export default function MessagesPage() {
                                     // (L9): a link in either bubble is the bubble's own colour, underlined
                                     // (BUBBLE_LINK), never the brand red.
                                     <div className={m.attachmentUrl ? 'px-3.5 py-2' : ''}>
-                                      <Linkify text={localizeMeetingText(m.content)} className={BUBBLE_LINK} />
+                                      <Linkify text={localizeMeetingText(m.content, undefined, partnerClock)} className={BUBBLE_LINK} />
                                     </div>
                                   )}
                                   {/* Scheduled meeting → Join the room; an instant call that's

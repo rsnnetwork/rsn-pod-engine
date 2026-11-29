@@ -14,7 +14,7 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
-import { cellLabels, dayKeyOf, isMeetingOver, knownZone, viewerZone, zoneLine, zoneName } from './scheduler-flow';
+import { cellLabels, dayKeyOf, isMeetingOver, partnerTime, viewerZone, zoneLine, zoneName, type PartnerClock } from './scheduler-flow';
 import SchedulerConfirmCard from './SchedulerConfirmCard';
 import SchedulerDayStrip from './SchedulerDayStrip';
 import SchedulerLoadState from './SchedulerLoadState';
@@ -23,6 +23,7 @@ import SchedulerOverlapList from './SchedulerOverlapList';
 import SchedulerSaveBar from './SchedulerSaveBar';
 import SchedulerSlotGrid from './SchedulerSlotGrid';
 import SchedulerTypedTime from './SchedulerTypedTime';
+import SchedulerZoneNotes from './SchedulerZoneNotes';
 import { useSchedulerActions } from './useSchedulerActions';
 import { useSchedulerData } from './useSchedulerData';
 import { useSchedulerDraft } from './useSchedulerDraft';
@@ -42,16 +43,17 @@ interface SchedulerProps {
   confirmRequest?: { slot: string; at: number } | null;
   /** Opened by Reschedule: bring the times into view and put the focus on the one it opens on, for the first pick. */
   focusFirstPick?: boolean;
+  /** The other person's clock (29 Nov 2026): where they are, and their time under each of mine when it differs. */
+  partner?: PartnerClock | null;
 }
 
 const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function MeetingScheduler(
-  { conversationId, onClose, confirmRequest, focusFirstPick },
+  { conversationId, onClose, confirmRequest, focusFirstPick, partner },
   ref,
 ) {
   const { addToast } = useToastStore();
   const zone = useMemo(viewerZone, []);
   const me = useAuthStore(s => s.user?.id) as string | undefined;
-  const profileZone: unknown = useAuthStore(s => s.user?.timezone);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   // The panel scrolls inside the thread column, the timeline inside the panel.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -84,9 +86,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
 
   if (!data) return <SchedulerLoadState failed={query.isError} onRetry={() => void query.refetch()} />;
 
-  // Emails and bells show times in the zone saved on the profile: say so when it is not this one.
   const ownZone = zoneName(zone, now);
-  const savedZone = typeof profileZone === 'string' && knownZone(profileZone) ? zoneName(profileZone, now) : null;
   const hint = unsaved
     ? 'Sending tells them when you are free.'
     : confirmables.length > 0 ? 'Tap a green time to confirm it.' : 'Tap the times that suit you, then send.';
@@ -103,6 +103,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
           meeting={data.confirmed}
           over={isMeetingOver(data.confirmed.startAt, data.confirmed.durationMin, now)}
           zone={zone}
+          partnerClock={partner}
         />
       )}
 
@@ -116,11 +117,13 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
           onPick={act.openConfirm}
           busy={confirming !== null}
           zone={zone}
+          partner={partner}
           card={finalizing && (
             <SchedulerConfirmCard
               cardRef={confirmCardRef}
               slot={finalizing}
               zone={zone}
+              partner={partner}
               zoneText={ownZone}
               moving={standing}
               reason={act.cardReason}
@@ -142,9 +145,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
       <div className="space-y-2">
         <p className="text-[11px] text-gray-600">Tap the times you are free. Green means you both can.</p>
         <p className="text-[11px] font-medium text-gray-700" data-testid="scheduler-zone">{zoneLine(zone, now)}</p>
-        {savedZone && savedZone !== ownZone && (
-          <p className="text-[11px] text-gray-600">Emails show times in {savedZone}, the time zone in your profile.</p>
-        )}
+        <SchedulerZoneNotes zone={zone} ownZone={ownZone} partner={partner} now={now} at={visible[0] ? Date.parse(visible[0]) : now} />
         <SchedulerCalendarLine state={calendar} />
         <SchedulerDayStrip
           days={model.days.map(d => d.dayKey)}
@@ -159,6 +160,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
           dayKey={current.dayKey}
           slots={visible}
           labels={cellLabels(visible, zone)}
+          partnerLines={visible.map(k => partnerTime(k, zone, partner))}
           mine={mine}
           saved={saved}
           theirs={theirSet}
