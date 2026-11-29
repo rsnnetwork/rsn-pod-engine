@@ -15,7 +15,9 @@
 import { query } from '../../db';
 import logger from '../../config/logger';
 import * as agentRepo from './agent.repo';
-import { scoreWants, genericOfferTerms, MATCH_THRESHOLD, BROWSE_THRESHOLD, IntentProfile, displayRole } from './platform-match.service';
+import {
+  scoreWants, genericOfferTerms, wordRarity, MATCH_THRESHOLD, BROWSE_THRESHOLD, IntentProfile, displayRole, type WordRarity,
+} from './platform-match.service';
 
 /** Below this many strong matches an agent widens to the closest people. */
 const WIDEN_BELOW = 3;
@@ -152,8 +154,13 @@ export async function recomputeAgent(agent: {
     const wants = [agent.wantText, ...(agent.matchingTags ?? [])];
     // A word most profiles share ("hands", "experienced") cannot make a match.
     const generic = genericOfferTerms(candidates);
+    // 29 Nov 2026: a word of the search's own text that few of these cards have is a strong match (wordRarity), as
+    // on For You. A search made from a tick holds the tick's words, which are never rare, so it scores as before. The
+    // order stays the score: RARE_WORD_SCORE puts such a person above a designation alone, and a search's designation
+    // with a word of the want beside it (a focused "developers" search finding a developer) still comes first.
+    const rarity = wordRarity(candidates);
     // The want text is the member's own words; the stored tags are expansion.
-    const all = candidates.map(c => ({ c, fit: scoreWants(wants, c, generic, [agent.wantText]) }));
+    const all = candidates.map(c => ({ c, fit: scoreWants(wants, c, generic, [agent.wantText], { rarity }) }));
     const fresh = all
       .filter(x => x.fit.score >= MATCH_THRESHOLD)
       .sort((a, b) => b.fit.score - a.fit.score)
@@ -240,6 +247,8 @@ export function rescoreAgentsCoalesced(userId: string): Promise<void> {
  */
 export async function scoreNewcomerAgainstAgents(
   newUserId: string,
+  /** The network's word rarity, newcomer included (29 Nov 2026); each owner's own card is not counted for their search. */
+  rarity?: WordRarity,
 ): Promise<Array<{ agentId: string; ownerId: string; label: string; score: number; reason: string }>> {
   const gained: Array<{ agentId: string; ownerId: string; label: string; score: number; reason: string }> = [];
   try {
@@ -254,7 +263,10 @@ export async function scoreNewcomerAgainstAgents(
     for (const a of agents) {
       if (a.userId === newUserId) continue;
       if (!a.wantText.trim()) continue;
-      const fit = scoreWants([a.wantText, ...(a.matchingTags ?? [])], profile, undefined, [a.wantText]);
+      const fit = scoreWants(
+        [a.wantText, ...(a.matchingTags ?? [])], profile, undefined, [a.wantText],
+        { rarity, viewerId: a.userId },
+      );
       if (fit.score < MATCH_THRESHOLD) continue;
 
       // Respect the same exclusions a full rescore would apply.

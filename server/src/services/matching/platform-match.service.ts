@@ -29,8 +29,9 @@ import { query } from '../../db';
 import logger from '../../config/logger';
 import { E } from '../../realtime/entities';
 import { emitEntities } from '../../realtime/emit';
-import { normalizeDesignation, tokenizeTerms, termOverlapRelated, isRelatedTerm, designationsWanted } from './intent-signals';
+import { normalizeDesignation, tokenizeTerms, termOverlapRelated, isRelatedTerm, designationsWanted, isVerbForm, relatedPrefix } from './intent-signals';
 import { expandWantTags } from './want-synonyms';
+import { TICK_WANT_WORDS } from './option-signals';
 import { extractConstraints, checkConstraints, matchedPlace } from './want-constraints';
 import { placeLabel } from './want-regions';
 import * as pokeService from '../poke/poke.service';
@@ -269,18 +270,42 @@ export function wantedDesignationsFrom(
  * names only what is on the other member's public card: their private interests
  * can raise the score, and are never quoted.
  */
-export function scoreFit(me: IntentProfile, other: IntentProfile, generic?: Set<string>): { score: number; reason: string } {
+export function scoreFit(
+  me: IntentProfile,
+  other: IntentProfile,
+  generic?: Set<string>,
+  /** The pool's word rarity (29 Nov 2026); without it no word counts as rare, as before. */
+  rarity?: WordRarity,
+): ScoredFit {
   // A member's profile wants are usually many kinds of people at once, so a designation alone is a close match here
   // (22 Nov 2026, DESIGNATION_ALONE_SCORE). Every profile-level reader goes through this: For You, the mutual-fit
   // order, a profile's match line and the new-member bell, so they all agree on what is strong.
-  const f = analyzeWants(wantSources(me), other, generic, undefined, { designationAloneIsClose: true });
-  return { score: f.score, reason: f.score <= 0 ? '' : formatForSeeker(f) };
+  const f = analyzeWants(wantSources(me), other, generic, undefined, { designationAloneIsClose: true, rarity, viewerId: me.id });
+  return scored(f, formatForSeeker);
+}
+
+/**
+ * A fit as its readers get it. `specific` is how many rare words of the member's own their card has (wordRarity): For
+ * You puts people with more of them first, before the score.
+ */
+export interface ScoredFit {
+  score: number;
+  reason: string;
+  specific: number;
+}
+
+function scored(f: WantFit, format: (f: WantFit) => string): ScoredFit {
+  return { score: f.score, reason: f.score <= 0 ? '' : format(f), specific: f.specificWords.length };
 }
 
 /** How one want is judged. */
 interface FitRules {
   /** A designation with no second signal scores DESIGNATION_ALONE_SCORE, a close match (profile-level wants only). */
   designationAloneIsClose?: boolean;
+  /** The pool's word rarity: a rare word of the member's own makes a strong match (RARE_WORD_SCORE). */
+  rarity?: WordRarity;
+  /** The member whose want this is, never counted on the cards a rare word is on. */
+  viewerId?: string;
 }
 
 /**
@@ -290,7 +315,10 @@ interface FitRules {
  * quarter or more of the candidates says nothing about a fit, so the scorer
  * ignores it. Needs a real sample (8+ candidates) before it judges anything.
  */
-export function genericOfferTerms(candidates: IntentProfile[], minShare = 0.25, minCount = 8): Set<string> {
+/** A word on this share of the pool's cards or more says nothing about a fit (genericOfferTerms). */
+export const GENERIC_SHARE = 0.25;
+
+export function genericOfferTerms(candidates: IntentProfile[], minShare = GENERIC_SHARE, minCount = 8): Set<string> {
   const generic = new Set<string>();
   if (candidates.length < minCount) return generic;
   const df = new Map<string, number>();
@@ -300,6 +328,227 @@ export function genericOfferTerms(candidates: IntentProfile[], minShare = 0.25, 
   const cutoff = Math.ceil(candidates.length * minShare);
   for (const [t, n] of df) if (n >= cutoff) generic.add(t);
   return generic;
+}
+
+// ── The member's own specific words (29 Nov 2026) ────────────────────────────
+//
+// Found in the 29 Nov production smoke. Q1 is the member's own sentence and the tick boxes are optional, and Stefan's
+// point is that the ticks are "non specific": what someone writes about who they want to meet is what should count.
+// Yet one shared word scored 0.7 x 0.5 = 0.35, a close match, while a founder whose card shared a tick's word
+// ("venture", "capital") scored 1.0, so the one person whose card had the specific word the member wrote fell out of
+// the top 10. Now a word of the member's own that is RARE in the pool makes the person a strong match
+// (RARE_WORD_SCORE), and For You puts them before everyone who matches only on ticks and common words.
+//
+// Rarity is document frequency over the pool the request already loaded (For You's candidates, an agent's
+// candidates, the members the newcomer bell reads): how many cards have the word or a related form of it. The
+// cutoff, from the numbers we have: production holds about 100 members and For You shows 10 cards. A word on one
+// card in twenty (RARE_SHARE, 5 of 100) still names a niche; genericOfferTerms already calls a word on one card in
+// four generic, and the words in between keep the score they had. At least RARE_MIN_CARDS (2), so a small pool can
+// have a word two people share; at most RARE_MAX_CARDS (10, one For You page), so a word that reaches more people
+// than fit on the page is never rare, however big the network grows. Below RARE_MIN_POOL (8, the sample
+// genericOfferTerms needs) every word would look rare, so nothing is. Counting, never sampling: deterministic.
+//
+// Never rare: a word a tick box wrote (TICK_WANT_WORDS), a word that names a kind of person (isRoleWord), a word of
+// fewer than RARE_MIN_LENGTH letters, a filler word (tokenizeTerms' stop list, and its verbs in any form: "runs",
+// "knows", found in the local smoke) or a generic one. The hit must be on their public card (role, title, company,
+// expertise, what they can help with, industry, bio), never in their private curiosity fields (15 Sep, 5 Oct 2026),
+// and never their location: a place the want names is a strict constraint with its own note (want-constraints). A
+// word that only a synonym brought in is not the member's own word, so it is never rare either (15 Sep 2026).
+
+export const RARE_SHARE = 0.05;
+export const RARE_MIN_CARDS = 2;
+export const RARE_MAX_CARDS = 10;
+export const RARE_MIN_POOL = 8;
+export const RARE_MIN_LENGTH = 4;
+/** A rare word of their own is a strong match on its own, above a designation alone for an agent (0.6). */
+export const RARE_WORD_SCORE = 0.75;
+
+/** How rare each word is on the cards of one pool of people. */
+export interface WordRarity {
+  /** On at least one card and at most rareCutoff of them. `exceptId`, the member when the pool holds them, is not counted. */
+  isRare(word: string, exceptId?: string): boolean;
+}
+
+/** The most cards a rare word may be on, in a pool of `poolSize` people. */
+export function rareCutoff(poolSize: number): number {
+  return Math.min(RARE_MAX_CARDS, Math.max(RARE_MIN_CARDS, Math.floor(poolSize * RARE_SHARE)));
+}
+
+/** Their public card, as rarity reads it: strongOfferSources without the location. */
+function rarityCardSources(p: IntentProfile): Array<string | null | undefined> {
+  return [flatten(p.professionalRole), p.jobTitle, p.company, p.expertiseText, p.whatICanHelpWith, p.industry, p.bio];
+}
+
+const cardTokens = (p: IntentProfile): string[] => tokenizeTerms(rarityCardSources(p).map(fuseCompoundSenses));
+
+/** A word of the member's own that can be rare: not a tick's, not a kind of person, not a stop-list verb in any form, not short. */
+function canBeRare(w: string): boolean {
+  return w.length >= RARE_MIN_LENGTH && !TICK_WANT_WORDS.has(w) && !isRoleWord(w) && !isVerbForm(w);
+}
+
+/**
+ * The rarity of words over one pool. Two related words always share their first three letters (isRelatedTerm: the
+ * same stem, a short ending, or the same first seven), so the cards are indexed by those and a word is only compared
+ * with the tokens that could be related to it; each word's count is worked out once. Undefined for a pool too small
+ * to judge (RARE_MIN_POOL): no word is rare there, and every reader scores as it did before.
+ */
+export function wordRarity(pool: IntentProfile[]): WordRarity | undefined {
+  if (pool.length < RARE_MIN_POOL) return undefined;
+  const ids = new Set(pool.map(p => p.id));
+  const byPrefix = new Map<string, Map<string, Set<string>>>();
+  for (const p of pool) {
+    for (const t of cardTokens(p)) {
+      const tokens = byPrefix.get(t.slice(0, 3)) ?? new Map<string, Set<string>>();
+      tokens.set(t, (tokens.get(t) ?? new Set<string>()).add(p.id));
+      byPrefix.set(t.slice(0, 3), tokens);
+    }
+  }
+  const holders = new Map<string, Set<string>>();
+  const cardsWith = (w: string): Set<string> => {
+    const known = holders.get(w);
+    if (known) return known;
+    const found = new Set<string>();
+    for (const [t, holding] of byPrefix.get(w.slice(0, 3)) ?? []) {
+      if (isRelatedTerm(w, t)) for (const id of holding) found.add(id);
+    }
+    holders.set(w, found);
+    return found;
+  };
+  return {
+    isRare(word: string, exceptId?: string): boolean {
+      const has = cardsWith(word);
+      const cards = has.size - (exceptId && has.has(exceptId) ? 1 : 0);
+      const poolSize = ids.size - (exceptId && ids.has(exceptId) ? 1 : 0);
+      return cards >= 1 && cards <= rareCutoff(poolSize);
+    },
+  };
+}
+
+// ── The same rarity for one profile (29 Nov 2026) ────────────────────────────
+//
+// A profile's match line scores one card and has no pool loaded, so a person For You showed as a strong match read
+// as a close one on their profile. loadPoolRarity asks the database for the counts For You's wordRarity would make
+// over the same pool (candidateEligibilitySql), for the viewer's words that are on this card only: none on the card,
+// no query. The query sends back only the card words that start like one of those words (relatedPrefix: every related
+// word does), each with how many cards have it and the first few of them, plus how many cards offer each word at all
+// (for the generic cut). The exact relatedness, the generic cut and the rarity cut are then the same code as For You's.
+
+/** A word on more cards than this is not rare whatever else is true, so no more of its cards are needed. */
+const RARITY_IDS_PER_WORD = RARE_MAX_CARDS + 1;
+/** A guard on the rows the rarity query sends back; never reached by the few words of one want. */
+const RARITY_ROWS_MAX = 2000;
+/** COMPOUND_SENSES as Postgres writes a word boundary. */
+const COMPOUND_SENSES_PG = COMPOUND_SENSES.source.replace(/\\b/g, '\\y');
+
+interface PoolCounts {
+  poolSize: number;
+  tokens: Array<{ token: string; cards: number; ids: string[] }>;
+  offerCounts: Record<string, number>;
+}
+
+/** wordRarity's answer, from the pool's counts: the same cuts, the same relatedness. Undefined below RARE_MIN_POOL. */
+function rarityFromCounts(c: PoolCounts): WordRarity | undefined {
+  if (c.poolSize < RARE_MIN_POOL) return undefined;
+  const genericAt = Math.ceil(c.poolSize * GENERIC_SHARE);
+  const cutoff = rareCutoff(c.poolSize);
+  // Only what tokenizeTerms would keep as a word of the card ("network" is a stop word, "ab" too short).
+  const cardWords = c.tokens.filter(t => tokenizeTerms([t.token])[0] === t.token);
+  return {
+    isRare(word: string): boolean {
+      const offered = c.offerCounts[word];
+      // Not asked about, or generic in the pool (genericOfferTerms): For You never weighs it.
+      if (offered === undefined || offered >= genericAt) return false;
+      const related = cardWords.filter(t => isRelatedTerm(word, t.token));
+      if (related.some(t => t.cards > cutoff)) return false;
+      const cards = new Set(related.flatMap(t => t.ids)).size;
+      return cards >= 1 && cards <= cutoff;
+    },
+  };
+}
+
+/**
+ * The rarity For You would read for `viewer`'s words on `card` (a public card): one bounded query, made only when one
+ * of the viewer's own words is on the card. A failed read is logged and the line is scored as before.
+ */
+export async function loadPoolRarity(viewer: IntentProfile, card: IntentProfile): Promise<WordRarity | undefined> {
+  const onCard = cardTokens(card);
+  const words = tokenizeTerms(wantSources(viewer)).filter(w => canBeRare(w) && onCard.some(o => isRelatedTerm(w, o)));
+  if (!words.length) return undefined;
+  const patterns = [...new Set(words.map(w => `${relatedPrefix(w)}%`))];
+  try {
+    const r = await query<PoolCounts>(
+      `WITH pool AS (
+         SELECT u.id,
+                regexp_replace(lower(concat_ws(' | ', array_to_string(u.professional_role, ' '), u.job_title, u.company,
+                  u.expertise_text, u.what_i_can_help_with, u.industry, u.bio)), $6, '\\1\\2', 'g') AS card,
+                lower(concat_ws(' | ', array_to_string(u.professional_role, ' '), u.job_title, u.company, u.expertise_text,
+                  u.what_i_can_help_with, u.industry, u.bio, u.location, u.what_i_care_about, array_to_string(u.interests, ' '))) AS offer
+           FROM users u
+           LEFT JOIN person_responses pr ON pr.user_id = $1 AND pr.target_user_id = u.id
+          WHERE u.id <> $1
+       AND u.status = 'active'
+       AND u.onboarding_completed = true
+       AND u.profile_visible = true
+       -- Part 2, Task 3: members only; an event guest is never listed.
+       AND u.account_kind = 'member'
+       -- 5 Oct 2026: Pass means "not relevant" and hides the person from the
+       -- member's own suggestions until it is undone. Only the member's OWN
+       -- response counts (pr is joined on the member's id), so being passed on
+       -- by someone never hides that someone from you. Save keeps the person.
+       AND (pr.response IS NULL OR pr.response <> 'passed')
+       -- 10 Nov 2026 (spec item 5): people the member is already in touch with are not
+       -- introduced again. See notAlreadyInTouchSql for the exact rule.
+       AND ${notAlreadyInTouchSql('$1', 'u')}
+       -- 10 Nov 2026: someone the member marked "Already met" (outside the platform) is not suggested either.
+       AND ${notMarkedMetSql('$1', 'u')}
+       -- 22 Sep 2026: a DECLINED request hides someone. This used to drop
+       -- anyone with a request in either direction at any status, so pressing
+       -- "I want to meet" made that person vanish off the page — the member
+       -- got no lasting sign that anything had happened, which is the whole of
+       -- Shradha's "nothing happened" complaint.
+       -- 22 Nov 2026: a request the member SENT that is still waiting takes the
+       -- person off the suggestions too, into For You's "Waiting for their answer"
+       -- row (loadWaiting), the lasting sign. The searches keep them, badged.
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes ws
+         WHERE ws.status = 'pending' AND ws.sender_id = $1 AND ws.recipient_id = u.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes p
+         WHERE p.status = 'declined'
+           AND ((p.sender_id = $1 AND p.recipient_id = u.id)
+             OR (p.sender_id = u.id AND p.recipient_id = $1)))
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+            OR (b.blocker_id = u.id AND b.blocked_id = $1))
+       ),
+       card_words AS (
+         SELECT DISTINCT p.id, w.word
+           FROM pool p CROSS JOIN LATERAL regexp_split_to_table(p.card, '[^a-z0-9]+') AS w(word)
+          WHERE w.word LIKE ANY ($2::text[])
+       )
+       SELECT (SELECT count(*) FROM pool)::int AS "poolSize",
+              COALESCE((SELECT json_agg(t ORDER BY t.token) FROM (
+                SELECT word AS token, count(*)::int AS cards, (array_agg(id::text ORDER BY id))[1:$3] AS ids
+                  FROM card_words GROUP BY word ORDER BY word LIMIT $4) t), '[]'::json) AS tokens,
+              COALESCE((SELECT json_object_agg(a.word, a.n) FROM (
+                SELECT q.word, count(p.id)::int AS n
+                  FROM unnest($5::text[]) AS q(word)
+                  LEFT JOIN pool p ON p.offer ~ ('(^|[^a-z0-9])' || q.word || '([^a-z0-9]|$)')
+                 GROUP BY q.word) a), '{}'::json) AS "offerCounts"`,
+      [viewer.id, patterns, RARITY_IDS_PER_WORD, RARITY_ROWS_MAX, words, COMPOUND_SENSES_PG],
+    );
+    const counts = r.rows[0];
+    if (!counts) return undefined;
+    if (counts.tokens.length >= RARITY_ROWS_MAX) {
+      logger.warn({ viewerId: viewer.id, words: words.length }, 'Rarity query reached its row guard; the profile line is scored without rarity');
+      return undefined;
+    }
+    return rarityFromCounts(counts);
+  } catch (err) {
+    logger.warn({ err, viewerId: viewer.id }, 'Reading the pool rarity failed (non-fatal); the profile line is scored without it');
+    return undefined;
+  }
 }
 
 /**
@@ -314,9 +563,11 @@ export function scoreWants(
   other: IntentProfile,
   generic?: Set<string>,
   own?: Array<string | null | undefined>,
-): { score: number; reason: string } {
-  const f = analyzeWants(wants, other, generic, own);
-  return { score: f.score, reason: f.score <= 0 ? '' : formatForSeeker(f) };
+  /** The pool's word rarity and the owner of the want (29 Nov 2026). A search's own text is the member's words. */
+  specificity?: { rarity?: WordRarity; viewerId?: string },
+): ScoredFit {
+  const f = analyzeWants(wants, other, generic, own, { ...specificity });
+  return scored(f, formatForSeeker);
 }
 
 /**
@@ -365,6 +616,8 @@ interface WantFit {
   placeMatched: string | null;
   /** The want asked for N+ years but this profile doesn't state its years. */
   yearsUnknown: boolean;
+  /** The member's own words that are rare in the pool and on their public card (29 Nov 2026). */
+  specificWords: string[];
 }
 
 const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
@@ -424,7 +677,7 @@ function analyzeWants(
   rules: FitRules = {},
 ): WantFit {
   const name = other.displayName || 'They';
-  const none: WantFit = { score: 0, designationLabel: null, matchedTitle: null, sharedTerms: [], alsoTerms: [], name, placeMatched: null, yearsUnknown: false };
+  const none: WantFit = { score: 0, designationLabel: null, matchedTitle: null, sharedTerms: [], alsoTerms: [], name, placeMatched: null, yearsUnknown: false, specificWords: [] };
 
   // Explicit constraints (Stefan, 9 Sep 2026): a place or a minimum experience
   // named in the want is STRICT and never widened — "manufacturer in US with 20
@@ -512,9 +765,18 @@ function analyzeWants(
   const placeMatched = check.locationOk ? matchedPlace(constraints, other) : null;
   const secondSignal = ownAlso.length > 0 || expandedAlso.length >= 2 || placeMatched !== null;
 
+  // 29 Nov 2026: the member's own words that few cards in the pool have, found on this card (see wordRarity). Only
+  // ownTokens, so never a word a synonym brought in; only the public card, so the reason below can name it.
+  const { rarity } = rules;
+  const publicTokens = rarity ? cardTokens(other) : [];
+  const specificWords = rarity
+    ? ownTokens.filter(w => canBeRare(w) && publicTokens.some(o => isRelatedTerm(w, o)) && rarity.isRare(w, rules.viewerId))
+    : [];
+
   let score = 0.7 * overlap + (designationHit ? 0.6 : 0);
   if (!designationHit && ownHits === 0 && expandedHits === 1) return none;
   if (designationHit && rules.designationAloneIsClose && !secondSignal) score = Math.min(score, DESIGNATION_ALONE_SCORE);
+  if (specificWords.length) score = Math.max(score, RARE_WORD_SCORE);
   // A required experience the profile doesn't state: keep them, but below
   // anyone who does state it, and say so on the card.
   if (check.yearsUnknown) score *= 0.85;
@@ -527,9 +789,10 @@ function analyzeWants(
   // interest out to whoever read the reason. The interests still count towards the score
   // above, so nobody loses a match; with no public word to name, the reason is the
   // general sentence.
+  // The member's rare words, which made the match, are named first (29 Nov 2026); they are on the public card.
   const shared = designationHit
     ? []
-    : wantTokens.filter(w => strongOffer.some(o => isRelatedTerm(w, o))).slice(0, 3);
+    : [...specificWords, ...wantTokens.filter(w => !specificWords.includes(w) && strongOffer.some(o => isRelatedTerm(w, o)))].slice(0, 3);
 
   return {
     score: Math.min(1, score),
@@ -546,6 +809,7 @@ function analyzeWants(
     // says "the Nordics" for someone in Stockholm.
     placeMatched,
     yearsUnknown: check.yearsUnknown,
+    specificWords,
   };
 }
 
@@ -572,19 +836,30 @@ function isMutualFit(
 /**
  * The people already chosen, mutual fits first. Nobody is added or dropped, and within each
  * group the order is the one they came in, best one-way score first.
+ *
+ * 29 Nov 2026: the lift works inside each run of people with the same number of the member's
+ * rare words (`chosen` comes sorted by it), so it never puts someone who fits only the ticks
+ * above someone whose card has the specific thing the member wrote.
  */
-function mutualFitsFirst<T extends { c: IntentProfile & { passedOnMember?: boolean | null }; fit: { score: number } }>(
+function mutualFitsFirst<T extends { c: IntentProfile & { passedOnMember?: boolean | null }; fit: { score: number; specific: number } }>(
   chosen: T[],
   member: IntentProfile,
   generic: Set<string>,
 ): T[] {
-  const mutual: T[] = [];
-  const oneWay: T[] = [];
-  for (const x of chosen) {
-    if (isMutualFit(member, x.c, x.fit.score, generic)) mutual.push(x);
-    else oneWay.push(x);
+  const out: T[] = [];
+  for (let start = 0; start < chosen.length;) {
+    let end = start;
+    while (end < chosen.length && chosen[end].fit.specific === chosen[start].fit.specific) end++;
+    const mutual: T[] = [];
+    const oneWay: T[] = [];
+    for (const x of chosen.slice(start, end)) {
+      if (isMutualFit(member, x.c, x.fit.score, generic)) mutual.push(x);
+      else oneWay.push(x);
+    }
+    out.push(...mutual, ...oneWay);
+    start = end;
   }
-  return [...mutual, ...oneWay];
+  return out;
 }
 
 /**
@@ -720,6 +995,54 @@ export function notMarkedMetSql(memberParam: string, otherAlias: string): string
   return `NOT EXISTS (
            SELECT 1 FROM already_met am
            WHERE am.user_id = ${memberParam} AND am.target_user_id = ${otherAlias}.id)`;
+}
+
+/**
+ * SQL boolean expression (no leading AND): `alias` is someone the member (`memberParam`) can be suggested (29 Nov 2026),
+ * word for word the rules loadCandidates' WHERE writes out (they stay written out there, where the source tests read
+ * them), so the rarity loadPoolRarity counts is over the very same pool. profile-rare-words.test pins the two as the
+ * same text. The query must LEFT JOIN person_responses pr ON pr.user_id = <member> AND pr.target_user_id = <alias>.id.
+ */
+export function candidateEligibilitySql(memberParam: string, otherAlias: string): string {
+  const m = memberParam;
+  const u = otherAlias;
+  return `${u}.id <> ${m}
+       AND ${u}.status = 'active'
+       AND ${u}.onboarding_completed = true
+       AND ${u}.profile_visible = true
+       -- Part 2, Task 3: members only; an event guest is never listed.
+       AND ${u}.account_kind = 'member'
+       -- 5 Oct 2026: Pass means "not relevant" and hides the person from the
+       -- member's own suggestions until it is undone. Only the member's OWN
+       -- response counts (pr is joined on the member's id), so being passed on
+       -- by someone never hides that someone from you. Save keeps the person.
+       AND (pr.response IS NULL OR pr.response <> 'passed')
+       -- 10 Nov 2026 (spec item 5): people the member is already in touch with are not
+       -- introduced again. See notAlreadyInTouchSql for the exact rule.
+       AND ${notAlreadyInTouchSql(m, u)}
+       -- 10 Nov 2026: someone the member marked "Already met" (outside the platform) is not suggested either.
+       AND ${notMarkedMetSql(m, u)}
+       -- 22 Sep 2026: a DECLINED request hides someone. This used to drop
+       -- anyone with a request in either direction at any status, so pressing
+       -- "I want to meet" made that person vanish off the page — the member
+       -- got no lasting sign that anything had happened, which is the whole of
+       -- Shradha's "nothing happened" complaint.
+       -- 22 Nov 2026: a request the member SENT that is still waiting takes the
+       -- person off the suggestions too, into For You's "Waiting for their answer"
+       -- row (loadWaiting), the lasting sign. The searches keep them, badged.
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes ws
+         WHERE ws.status = 'pending' AND ws.sender_id = ${m} AND ws.recipient_id = ${u}.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes p
+         WHERE p.status = 'declined'
+           AND ((p.sender_id = ${m} AND p.recipient_id = ${u}.id)
+             OR (p.sender_id = ${u}.id AND p.recipient_id = ${m})))
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = ${m} AND b.blocked_id = ${u}.id)
+            OR (b.blocker_id = ${u}.id AND b.blocked_id = ${m}))
+`;
 }
 
 /**
@@ -895,7 +1218,8 @@ export async function getPlatformMatches(
   const threshold = opts.browse ? BROWSE_THRESHOLD : MATCH_THRESHOLD;
   const candidates = await loadCandidates(userId);
   const generic = genericOfferTerms(candidates);
-  const scoredAll = candidates.map(c => ({ c, fit: scoreFit(me, c, generic) }));
+  const rarity = wordRarity(candidates);
+  const scoredAll = candidates.map(c => ({ c, fit: scoreFit(me, c, generic, rarity) }));
   let picked = scoredAll.filter(x => x.fit.score >= threshold);
   // Never empty (Stefan, 9 Sep 2026): fewer than 3 strong matches → also show
   // the closest people, labelled. Explicit constraints are enforced inside the
@@ -907,9 +1231,11 @@ export async function getPlatformMatches(
     picked = [...picked, ...close];
   }
   // Who is shown, and how many, is settled here by what the member wants, as before; among equal fits by
-  // compareEqualFits (22 Nov 2026), which used to be their ids.
+  // compareEqualFits (22 Nov 2026), which used to be their ids. First of all (29 Nov 2026), the people whose card has
+  // more of the member's own rare words: the specific thing they wrote outranks a tick, whatever the tick scores.
+  // With none of those words anywhere, every `specific` is 0 and the order is exactly what it was.
   const chosen = picked
-    .sort((a, b) => (b.fit.score - a.fit.score) || compareEqualFits(userId, now, a.c, b.c))
+    .sort((a, b) => (b.fit.specific - a.fit.specific) || (b.fit.score - a.fit.score) || compareEqualFits(userId, now, a.c, b.c))
     .slice(0, limit);
   // Only then the other direction: it moves people up the list, never onto it or off it.
   const ordered = mutualFitsFirst(chosen, me, generic);
@@ -1047,8 +1373,6 @@ export async function notifyMatchesOfNewUser(newUserId: string): Promise<number>
     // are not run for them either, so no one's search holds them.
     if (isReservedTestAddress(visibility.rows[0]?.email)) return 0;
 
-    const notifiedByAgent = await notifyAgentsOfNewUser(newUserId);
-
     const existing = await query<IntentProfile>(
       `SELECT ${PROFILE_COLUMNS}
        FROM users u
@@ -1060,13 +1384,18 @@ export async function notifyMatchesOfNewUser(newUserId: string): Promise<number>
               OR (b.blocker_id = u.id AND b.blocked_id = $1))`,
       [newUserId],
     );
+    // 29 Nov 2026: how rare a word is, read over the network's cards, the newcomer's among them, so a member whose own
+    // words name what the newcomer does is told, as For You would show them strong. Each member's own card is not
+    // counted for their own want (scoreFit passes their id). The same rarity reaches the agents' fan-out.
+    const rarity = wordRarity([...existing.rows, newcomer]);
+    const notifiedByAgent = await notifyAgentsOfNewUser(newUserId, rarity);
 
     let notified = 0;
     for (const member of existing.rows) {
       if (notified >= 25) break; // signup-wave guard
       // An agent already told this member, with a better reason. Don't repeat.
       if (notifiedByAgent.has(member.id)) continue;
-      const fit = scoreFit(member, newcomer);
+      const fit = scoreFit(member, newcomer, undefined, rarity);
       if (fit.score < MATCH_THRESHOLD) continue;
 
       const dedupe = await query<{ id: string }>(
@@ -1144,13 +1473,14 @@ function byOwnerBestFirst(gained: NewcomerHit[]): NewcomerHit[][] {
  *
  * Returns the owners it notified so the profile-level pass can skip them.
  */
-async function notifyAgentsOfNewUser(newUserId: string): Promise<Set<string>> {
+async function notifyAgentsOfNewUser(newUserId: string, rarity: WordRarity | undefined): Promise<Set<string>> {
   const owners = new Set<string>();
   try {
     // Imported lazily: agent-matching imports this module for the scorer, and a
     // static import both ways would be a cycle.
     const { scoreNewcomerAgainstAgents } = await import('./agent-matching.service');
-    const gained = await scoreNewcomerAgainstAgents(newUserId);
+    // With no pool to judge rarity by, the fan-out is called exactly as before.
+    const gained = rarity ? await scoreNewcomerAgainstAgents(newUserId, rarity) : await scoreNewcomerAgainstAgents(newUserId);
 
     for (const searches of byOwnerBestFirst(gained)) {
       for (const g of searches) {

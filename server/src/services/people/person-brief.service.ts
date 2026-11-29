@@ -17,7 +17,7 @@ import { entitiesOf } from '../entity/entity.service';
 import { getUserById } from '../identity/identity.service';
 import { toPublicIntentProfile, toPublicMember } from '../user/public-card';
 import {
-  loadProfile, scoreFit, MATCH_THRESHOLD, BROWSE_THRESHOLD, type IntentProfile,
+  loadProfile, scoreFit, loadPoolRarity, MATCH_THRESHOLD, BROWSE_THRESHOLD, type IntentProfile,
 } from '../matching/platform-match.service';
 import { getPokeWith } from '../poke/poke.service';
 import { canMessage } from '../dm/dm.service';
@@ -175,7 +175,11 @@ export async function getPersonBrief(viewerId: string, targetId: string): Promis
 
   // The brief can be aimed at ANY member by id, so the fit is judged on the public card only:
   // the scorer counts private interests as offers and words its reason from what matched.
-  const fit = me && them ? scoreFit(me, toPublicIntentProfile(them)) : null;
+  // 29 Nov 2026: with the rarity For You reads for the viewer's pool (one read, and only when a word the viewer wrote is
+  // on this card), so someone For You shows as a strong match reads as one here too.
+  const card = them ? toPublicIntentProfile(them) : null;
+  const rarity = me && card ? await loadPoolRarity(me, card) : undefined;
+  const fit = me && card ? scoreFit(me, card, undefined, rarity) : null;
   const strength = !fit ? null : fit.score >= MATCH_THRESHOLD ? 'strong' : fit.score >= BROWSE_THRESHOLD ? 'close' : null;
 
   const e = enc.rows[0];

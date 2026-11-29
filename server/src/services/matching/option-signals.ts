@@ -20,7 +20,7 @@ import type {
   IntentKey, MeetKey, OfferKey, IndustryKey, MeetV2Key, FindV2Key, OfferV2Key, SelfV2Key,
 } from '@rsn/shared';
 import { ONBOARDING_V2_FIND, shortLabelFor } from '@rsn/shared';
-import { designationsWanted, ROLE_TAXONOMY } from './intent-signals';
+import { designationsWanted, ROLE_TAXONOMY, tokenizeTerms } from './intent-signals';
 
 export interface MeetSignal {
   /** ROLE_TAXONOMY keys this asks for. */
@@ -358,6 +358,18 @@ export function intentTextV2(keys: FindV2Key[], findOther: string | null, findSp
   if (specific) parts.push(specific);
   return parts.length ? parts.join('; ') : null;
 }
+
+/**
+ * Every word a tick box puts into a member's wants (who_i_want_to_meet, my_intent, why_i_want_to_meet), v1 and v2
+ * (29 Nov 2026). The wants hold the member's own words and these canned ones in one text, so a scorer that gives the
+ * member's own specific words more weight (platform-match's wordRarity) reads these as the ticks', never as theirs.
+ */
+export const TICK_WANT_WORDS: ReadonlySet<string> = new Set(tokenizeTerms([
+  ...Object.values(MEET_SIGNALS).map(s => s.wantText),
+  ...Object.values(INTENT_SIGNALS).map(s => s.reasonText),
+  ...Object.values(MEET_V2_SIGNALS).map(s => s.wantText),
+  ...Object.values(FIND_V2_SIGNALS).map(s => s.intentText),
+]));
 
 /**
  * What they can offer, as one line for the card and the scorer, or null when it names nothing. Sharing what

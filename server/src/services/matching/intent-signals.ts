@@ -227,6 +227,29 @@ const STOP = new Set([
   'wasn', 'cannot', 'ive',
 ]);
 
+/**
+ * The verbs among the stop words, in their base form (29 Nov 2026). The stop list holds some of their forms ("run",
+ * "running") but not every one, so "runs" or "knows" from a member's own sentence still reads as a word. For the
+ * scorer's overlap that stays as it is; a scorer that gives a member's own rare words extra weight (platform-match's
+ * wordRarity) asks isVerbForm, so "Someone who runs a cooperative" never makes "runs" the reason two people should meet.
+ */
+const STOP_VERBS = new Set([
+  'want', 'meet', 'look', 'seek', 'find', 'need', 'like', 'love', 'have', 'get', 'make', 'build', 'help', 'work',
+  'join', 'share', 'learn', 'grow', 'connect', 'bring', 'take', 'use', 'do', 'go', 'come', 'start', 'run', 'give',
+  'know', 'own', 'say', 'tell', 'talk', 'chat', 'ask', 'hear', 'see', 'think', 'feel', 'try', 'keep', 'put', 'set',
+  'wish', 'hope', 'suit', 'focus',
+]);
+
+/** A stop-list verb in any form: "runs", "knows", "owned", "makes", "tries" ("news" and "parts" are not). */
+export function isVerbForm(w: string): boolean {
+  if (STOP_VERBS.has(w)) return true;
+  const bases = [
+    w.replace(/s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y'),
+    w.replace(/d$/, ''), w.replace(/ed$/, ''), w.replace(/ing$/, ''), w.replace(/ing$/, 'e'),
+  ];
+  return bases.some(b => b !== w && STOP_VERBS.has(b));
+}
+
 /** Lowercased, de-duped word tokens (length >= 3, stopwords dropped). */
 export function tokenizeTerms(items: Array<string | null | undefined>): string[] {
   const out = new Set<string>();
@@ -287,6 +310,19 @@ export function isRelatedTerm(a: string, b: string): boolean {
     || (a.length >= 4 && b.startsWith(a) && b.length - a.length <= 2)
     || (b.length >= 4 && a.startsWith(b) && a.length - b.length <= 2)
     || (a.length >= 8 && b.length >= 8 && a.slice(0, 7) === b.slice(0, 7));
+}
+
+/**
+ * The start every word related to `w` shares with it (29 Nov 2026), so a database can be asked for just the words that
+ * could be related: four letters, or the stem without a final "y" when that is shorter ("pla" for "plays", which
+ * "player" shares). Each rule of isRelatedTerm keeps it: the same word or a longer one starts with all of `w`; a
+ * shorter one is at least four letters of it; the same first seven letters start with these four; and the same stem
+ * starts with the stem, or with the stem but its "y" ("companies" and "company").
+ */
+export function relatedPrefix(w: string): string {
+  const stem = stemTerm(w);
+  const shared = stem.endsWith('y') ? stem.slice(0, -1) : stem;
+  return w.slice(0, Math.min(4, shared.length));
 }
 
 export function termOverlapRelated(aTokens: string[], bTokens: string[]): number {
