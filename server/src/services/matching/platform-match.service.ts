@@ -29,7 +29,7 @@ import { query } from '../../db';
 import logger from '../../config/logger';
 import { E } from '../../realtime/entities';
 import { emitEntities } from '../../realtime/emit';
-import { normalizeDesignation, tokenizeTerms, termOverlapRelated, isRelatedTerm, designationsWanted, isVerbForm } from './intent-signals';
+import { normalizeDesignation, tokenizeTerms, termOverlapRelated, isRelatedTerm, designationsWanted, isVerbForm, relatedPrefix } from './intent-signals';
 import { expandWantTags } from './want-synonyms';
 import { TICK_WANT_WORDS } from './option-signals';
 import { extractConstraints, checkConstraints, matchedPlace } from './want-constraints';
@@ -315,7 +315,10 @@ interface FitRules {
  * quarter or more of the candidates says nothing about a fit, so the scorer
  * ignores it. Needs a real sample (8+ candidates) before it judges anything.
  */
-export function genericOfferTerms(candidates: IntentProfile[], minShare = 0.25, minCount = 8): Set<string> {
+/** A word on this share of the pool's cards or more says nothing about a fit (genericOfferTerms). */
+export const GENERIC_SHARE = 0.25;
+
+export function genericOfferTerms(candidates: IntentProfile[], minShare = GENERIC_SHARE, minCount = 8): Set<string> {
   const generic = new Set<string>();
   if (candidates.length < minCount) return generic;
   const df = new Map<string, number>();
@@ -419,6 +422,133 @@ export function wordRarity(pool: IntentProfile[]): WordRarity | undefined {
       return cards >= 1 && cards <= rareCutoff(poolSize);
     },
   };
+}
+
+// ── The same rarity for one profile (29 Nov 2026) ────────────────────────────
+//
+// A profile's match line scores one card and has no pool loaded, so a person For You showed as a strong match read
+// as a close one on their profile. loadPoolRarity asks the database for the counts For You's wordRarity would make
+// over the same pool (candidateEligibilitySql), for the viewer's words that are on this card only: none on the card,
+// no query. The query sends back only the card words that start like one of those words (relatedPrefix: every related
+// word does), each with how many cards have it and the first few of them, plus how many cards offer each word at all
+// (for the generic cut). The exact relatedness, the generic cut and the rarity cut are then the same code as For You's.
+
+/** A word on more cards than this is not rare whatever else is true, so no more of its cards are needed. */
+const RARITY_IDS_PER_WORD = RARE_MAX_CARDS + 1;
+/** A guard on the rows the rarity query sends back; never reached by the few words of one want. */
+const RARITY_ROWS_MAX = 2000;
+/** COMPOUND_SENSES as Postgres writes a word boundary. */
+const COMPOUND_SENSES_PG = COMPOUND_SENSES.source.replace(/\\b/g, '\\y');
+
+interface PoolCounts {
+  poolSize: number;
+  tokens: Array<{ token: string; cards: number; ids: string[] }>;
+  offerCounts: Record<string, number>;
+}
+
+/** wordRarity's answer, from the pool's counts: the same cuts, the same relatedness. Undefined below RARE_MIN_POOL. */
+function rarityFromCounts(c: PoolCounts): WordRarity | undefined {
+  if (c.poolSize < RARE_MIN_POOL) return undefined;
+  const genericAt = Math.ceil(c.poolSize * GENERIC_SHARE);
+  const cutoff = rareCutoff(c.poolSize);
+  // Only what tokenizeTerms would keep as a word of the card ("network" is a stop word, "ab" too short).
+  const cardWords = c.tokens.filter(t => tokenizeTerms([t.token])[0] === t.token);
+  return {
+    isRare(word: string): boolean {
+      const offered = c.offerCounts[word];
+      // Not asked about, or generic in the pool (genericOfferTerms): For You never weighs it.
+      if (offered === undefined || offered >= genericAt) return false;
+      const related = cardWords.filter(t => isRelatedTerm(word, t.token));
+      if (related.some(t => t.cards > cutoff)) return false;
+      const cards = new Set(related.flatMap(t => t.ids)).size;
+      return cards >= 1 && cards <= cutoff;
+    },
+  };
+}
+
+/**
+ * The rarity For You would read for `viewer`'s words on `card` (a public card): one bounded query, made only when one
+ * of the viewer's own words is on the card. A failed read is logged and the line is scored as before.
+ */
+export async function loadPoolRarity(viewer: IntentProfile, card: IntentProfile): Promise<WordRarity | undefined> {
+  const onCard = cardTokens(card);
+  const words = tokenizeTerms(wantSources(viewer)).filter(w => canBeRare(w) && onCard.some(o => isRelatedTerm(w, o)));
+  if (!words.length) return undefined;
+  const patterns = [...new Set(words.map(w => `${relatedPrefix(w)}%`))];
+  try {
+    const r = await query<PoolCounts>(
+      `WITH pool AS (
+         SELECT u.id,
+                regexp_replace(lower(concat_ws(' | ', array_to_string(u.professional_role, ' '), u.job_title, u.company,
+                  u.expertise_text, u.what_i_can_help_with, u.industry, u.bio)), $6, '\\1\\2', 'g') AS card,
+                lower(concat_ws(' | ', array_to_string(u.professional_role, ' '), u.job_title, u.company, u.expertise_text,
+                  u.what_i_can_help_with, u.industry, u.bio, u.location, u.what_i_care_about, array_to_string(u.interests, ' '))) AS offer
+           FROM users u
+           LEFT JOIN person_responses pr ON pr.user_id = $1 AND pr.target_user_id = u.id
+          WHERE u.id <> $1
+       AND u.status = 'active'
+       AND u.onboarding_completed = true
+       AND u.profile_visible = true
+       -- Part 2, Task 3: members only; an event guest is never listed.
+       AND u.account_kind = 'member'
+       -- 5 Oct 2026: Pass means "not relevant" and hides the person from the
+       -- member's own suggestions until it is undone. Only the member's OWN
+       -- response counts (pr is joined on the member's id), so being passed on
+       -- by someone never hides that someone from you. Save keeps the person.
+       AND (pr.response IS NULL OR pr.response <> 'passed')
+       -- 10 Nov 2026 (spec item 5): people the member is already in touch with are not
+       -- introduced again. See notAlreadyInTouchSql for the exact rule.
+       AND ${notAlreadyInTouchSql('$1', 'u')}
+       -- 10 Nov 2026: someone the member marked "Already met" (outside the platform) is not suggested either.
+       AND ${notMarkedMetSql('$1', 'u')}
+       -- 22 Sep 2026: a DECLINED request hides someone. This used to drop
+       -- anyone with a request in either direction at any status, so pressing
+       -- "I want to meet" made that person vanish off the page — the member
+       -- got no lasting sign that anything had happened, which is the whole of
+       -- Shradha's "nothing happened" complaint.
+       -- 22 Nov 2026: a request the member SENT that is still waiting takes the
+       -- person off the suggestions too, into For You's "Waiting for their answer"
+       -- row (loadWaiting), the lasting sign. The searches keep them, badged.
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes ws
+         WHERE ws.status = 'pending' AND ws.sender_id = $1 AND ws.recipient_id = u.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes p
+         WHERE p.status = 'declined'
+           AND ((p.sender_id = $1 AND p.recipient_id = u.id)
+             OR (p.sender_id = u.id AND p.recipient_id = $1)))
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+            OR (b.blocker_id = u.id AND b.blocked_id = $1))
+       ),
+       card_words AS (
+         SELECT DISTINCT p.id, w.word
+           FROM pool p CROSS JOIN LATERAL regexp_split_to_table(p.card, '[^a-z0-9]+') AS w(word)
+          WHERE w.word LIKE ANY ($2::text[])
+       )
+       SELECT (SELECT count(*) FROM pool)::int AS "poolSize",
+              COALESCE((SELECT json_agg(t ORDER BY t.token) FROM (
+                SELECT word AS token, count(*)::int AS cards, (array_agg(id::text ORDER BY id))[1:$3] AS ids
+                  FROM card_words GROUP BY word ORDER BY word LIMIT $4) t), '[]'::json) AS tokens,
+              COALESCE((SELECT json_object_agg(a.word, a.n) FROM (
+                SELECT q.word, count(p.id)::int AS n
+                  FROM unnest($5::text[]) AS q(word)
+                  LEFT JOIN pool p ON p.offer ~ ('(^|[^a-z0-9])' || q.word || '([^a-z0-9]|$)')
+                 GROUP BY q.word) a), '{}'::json) AS "offerCounts"`,
+      [viewer.id, patterns, RARITY_IDS_PER_WORD, RARITY_ROWS_MAX, words, COMPOUND_SENSES_PG],
+    );
+    const counts = r.rows[0];
+    if (!counts) return undefined;
+    if (counts.tokens.length >= RARITY_ROWS_MAX) {
+      logger.warn({ viewerId: viewer.id, words: words.length }, 'Rarity query reached its row guard; the profile line is scored without rarity');
+      return undefined;
+    }
+    return rarityFromCounts(counts);
+  } catch (err) {
+    logger.warn({ err, viewerId: viewer.id }, 'Reading the pool rarity failed (non-fatal); the profile line is scored without it');
+    return undefined;
+  }
 }
 
 /**
@@ -865,6 +995,54 @@ export function notMarkedMetSql(memberParam: string, otherAlias: string): string
   return `NOT EXISTS (
            SELECT 1 FROM already_met am
            WHERE am.user_id = ${memberParam} AND am.target_user_id = ${otherAlias}.id)`;
+}
+
+/**
+ * SQL boolean expression (no leading AND): `alias` is someone the member (`memberParam`) can be suggested (29 Nov 2026),
+ * word for word the rules loadCandidates' WHERE writes out (they stay written out there, where the source tests read
+ * them), so the rarity loadPoolRarity counts is over the very same pool. profile-rare-words.test pins the two as the
+ * same text. The query must LEFT JOIN person_responses pr ON pr.user_id = <member> AND pr.target_user_id = <alias>.id.
+ */
+export function candidateEligibilitySql(memberParam: string, otherAlias: string): string {
+  const m = memberParam;
+  const u = otherAlias;
+  return `${u}.id <> ${m}
+       AND ${u}.status = 'active'
+       AND ${u}.onboarding_completed = true
+       AND ${u}.profile_visible = true
+       -- Part 2, Task 3: members only; an event guest is never listed.
+       AND ${u}.account_kind = 'member'
+       -- 5 Oct 2026: Pass means "not relevant" and hides the person from the
+       -- member's own suggestions until it is undone. Only the member's OWN
+       -- response counts (pr is joined on the member's id), so being passed on
+       -- by someone never hides that someone from you. Save keeps the person.
+       AND (pr.response IS NULL OR pr.response <> 'passed')
+       -- 10 Nov 2026 (spec item 5): people the member is already in touch with are not
+       -- introduced again. See notAlreadyInTouchSql for the exact rule.
+       AND ${notAlreadyInTouchSql(m, u)}
+       -- 10 Nov 2026: someone the member marked "Already met" (outside the platform) is not suggested either.
+       AND ${notMarkedMetSql(m, u)}
+       -- 22 Sep 2026: a DECLINED request hides someone. This used to drop
+       -- anyone with a request in either direction at any status, so pressing
+       -- "I want to meet" made that person vanish off the page — the member
+       -- got no lasting sign that anything had happened, which is the whole of
+       -- Shradha's "nothing happened" complaint.
+       -- 22 Nov 2026: a request the member SENT that is still waiting takes the
+       -- person off the suggestions too, into For You's "Waiting for their answer"
+       -- row (loadWaiting), the lasting sign. The searches keep them, badged.
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes ws
+         WHERE ws.status = 'pending' AND ws.sender_id = ${m} AND ws.recipient_id = ${u}.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM user_pokes p
+         WHERE p.status = 'declined'
+           AND ((p.sender_id = ${m} AND p.recipient_id = ${u}.id)
+             OR (p.sender_id = ${u}.id AND p.recipient_id = ${m})))
+       AND NOT EXISTS (
+         SELECT 1 FROM user_blocks b
+         WHERE (b.blocker_id = ${m} AND b.blocked_id = ${u}.id)
+            OR (b.blocker_id = ${u}.id AND b.blocked_id = ${m}))
+`;
 }
 
 /**

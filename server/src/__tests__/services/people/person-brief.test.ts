@@ -8,9 +8,12 @@ const mockGetUser = jest.fn();
 jest.mock('../../../services/identity/identity.service', () => ({ getUserById: (...a: unknown[]) => mockGetUser(...a), __esModule: true }));
 const mockLoadProfile = jest.fn();
 const mockScore = jest.fn();
+// 29 Nov 2026: the pool's rarity of the viewer's words; none unless a test says so.
+const mockPoolRarity = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../../services/matching/platform-match.service', () => ({
   loadProfile: (...a: unknown[]) => mockLoadProfile(...a),
   scoreFit: (...a: unknown[]) => mockScore(...a),
+  loadPoolRarity: (...a: unknown[]) => mockPoolRarity(...a),
   MATCH_THRESHOLD: 0.45,
   BROWSE_THRESHOLD: 0.12,
   __esModule: true,
@@ -64,6 +67,18 @@ function arm(o: {
 
 describe('getPersonBrief', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('scores the public card with the rarity For You reads for the same viewer and pool (29 Nov 2026)', async () => {
+    arm();
+    const rarity = { isRare: () => true };
+    mockPoolRarity.mockResolvedValueOnce(rarity);
+    await getPersonBrief(VIEWER, TARGET);
+    const [me, card] = mockPoolRarity.mock.calls[0];
+    expect(me).toMatchObject({ id: VIEWER });
+    expect(card).toMatchObject({ id: TARGET, whoIWantToMeet: null, interests: null });
+    expect(mockScore.mock.calls[0][1]).toBe(card);
+    expect(mockScore.mock.calls[0][3]).toBe(rarity);
+  });
 
   it('never carries the other member\'s private fields, and the opener never quotes them', async () => {
     arm();

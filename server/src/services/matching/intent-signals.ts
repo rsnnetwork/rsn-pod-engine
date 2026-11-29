@@ -312,6 +312,19 @@ export function isRelatedTerm(a: string, b: string): boolean {
     || (a.length >= 8 && b.length >= 8 && a.slice(0, 7) === b.slice(0, 7));
 }
 
+/**
+ * The start every word related to `w` shares with it (29 Nov 2026), so a database can be asked for just the words that
+ * could be related: four letters, or the stem without a final "y" when that is shorter ("pla" for "plays", which
+ * "player" shares). Each rule of isRelatedTerm keeps it: the same word or a longer one starts with all of `w`; a
+ * shorter one is at least four letters of it; the same first seven letters start with these four; and the same stem
+ * starts with the stem, or with the stem but its "y" ("companies" and "company").
+ */
+export function relatedPrefix(w: string): string {
+  const stem = stemTerm(w);
+  const shared = stem.endsWith('y') ? stem.slice(0, -1) : stem;
+  return w.slice(0, Math.min(4, shared.length));
+}
+
 export function termOverlapRelated(aTokens: string[], bTokens: string[]): number {
   if (!aTokens.length || !bTokens.length) return 0;
   let matches = 0;
