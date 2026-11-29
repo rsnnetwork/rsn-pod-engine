@@ -227,6 +227,29 @@ const STOP = new Set([
   'wasn', 'cannot', 'ive',
 ]);
 
+/**
+ * The verbs among the stop words, in their base form (29 Nov 2026). The stop list holds some of their forms ("run",
+ * "running") but not every one, so "runs" or "knows" from a member's own sentence still reads as a word. For the
+ * scorer's overlap that stays as it is; a scorer that gives a member's own rare words extra weight (platform-match's
+ * wordRarity) asks isVerbForm, so "Someone who runs a cooperative" never makes "runs" the reason two people should meet.
+ */
+const STOP_VERBS = new Set([
+  'want', 'meet', 'look', 'seek', 'find', 'need', 'like', 'love', 'have', 'get', 'make', 'build', 'help', 'work',
+  'join', 'share', 'learn', 'grow', 'connect', 'bring', 'take', 'use', 'do', 'go', 'come', 'start', 'run', 'give',
+  'know', 'own', 'say', 'tell', 'talk', 'chat', 'ask', 'hear', 'see', 'think', 'feel', 'try', 'keep', 'put', 'set',
+  'wish', 'hope', 'suit', 'focus',
+]);
+
+/** A stop-list verb in any form: "runs", "knows", "owned", "makes", "tries" ("news" and "parts" are not). */
+export function isVerbForm(w: string): boolean {
+  if (STOP_VERBS.has(w)) return true;
+  const bases = [
+    w.replace(/s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y'),
+    w.replace(/d$/, ''), w.replace(/ed$/, ''), w.replace(/ing$/, ''), w.replace(/ing$/, 'e'),
+  ];
+  return bases.some(b => b !== w && STOP_VERBS.has(b));
+}
+
 /** Lowercased, de-duped word tokens (length >= 3, stopwords dropped). */
 export function tokenizeTerms(items: Array<string | null | undefined>): string[] {
   const out = new Set<string>();
