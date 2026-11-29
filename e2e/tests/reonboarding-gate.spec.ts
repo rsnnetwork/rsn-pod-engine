@@ -107,7 +107,7 @@ test('completing the new onboarding exits the gate and lands on the redirect tar
   await button(page, "Let's go").click();
   await button(page, 'Continue with email').click();
   for (const [title, answer] of [
-    ['Who would you like to meet?', 'I would like to meet investors.'],
+    ['Who would you like to meet, and why?', 'I would like to meet investors.'],
     ['What are you hoping to find?', 'I am looking to raise funding.'],
     ['What can you offer others?', 'I can give advice and mentoring.'],
     ['How would you describe yourself?', 'I am a founder or business owner.'],

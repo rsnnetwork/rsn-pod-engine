@@ -65,6 +65,7 @@ import {
   ONBOARDING_V2_MEET as _V2_MEET, ONBOARDING_V2_FIND as _V2_FIND, ONBOARDING_V2_OFFER as _V2_OFFER,
   ONBOARDING_V2_SELF as _V2_SELF, ONBOARDING_V2_COPY as _V2_COPY, ONBOARDING_V2_OTHER_KEYS as _V2_OTHER_KEYS,
   ONBOARDING_V2_LIMITS as _V2_LIMITS, ONBOARDING_V2_STEPS as _V2_STEPS, onboardingDone as _onboardingDone,
+  ONBOARDING_V2_MEET_TICKS as _V2_MEET_TICKS, charCount as _charCount,
 } from './onboarding/options-v2';
 export const ONBOARDING_V2_MEET = _V2_MEET;
 export const ONBOARDING_V2_FIND = _V2_FIND;
@@ -75,6 +76,8 @@ export const ONBOARDING_V2_OTHER_KEYS = _V2_OTHER_KEYS;
 export const ONBOARDING_V2_LIMITS = _V2_LIMITS;
 export const ONBOARDING_V2_STEPS = _V2_STEPS;
 export const onboardingDone = _onboardingDone;
+export const ONBOARDING_V2_MEET_TICKS = _V2_MEET_TICKS;
+export const charCount = _charCount;
 // The made-up people the tour's pictures show (25 Oct 2026): a real VALUE both tours render, so it has its
 // own named export for the same Rollup reason as OPENINGS above.
 export * from './onboarding/example-people';

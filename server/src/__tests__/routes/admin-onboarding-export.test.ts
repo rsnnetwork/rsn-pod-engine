@@ -116,7 +116,7 @@ describe('the report', () => {
     ]);
     expect(ana).toEqual([
       'Ana Baker', 'ana@e.com', 'New onboarding', 'completed', '2026-10-30T09:00:00.000Z', 'Copenhagen, Denmark', 'Europe/Copenhagen',
-      'Investors; Something else', 'bakers in Vienna', 'Raising funding; A cofounder', '', 'a seed lead, ideally "warm"',
+      'Investors', 'bakers in Vienna', 'Raising funding; A cofounder', '', 'a seed lead, ideally "warm"',
       'Advice and mentoring', '', 'Founder or business owner; Something else', 'Pastry chef',
     ]);
     expect(claus.slice(0, 8)).toEqual(['Claus Earlier', 'c@e.com', 'Earlier onboarding', 'completed', '', 'Nepal', '', '']);

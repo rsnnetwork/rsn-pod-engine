@@ -107,13 +107,16 @@ export default function OnboardingAnswersCard({ answers, status }: { answers: Ad
         <dl className="mt-4 grid gap-4 sm:grid-cols-2">
           {rowsOf(answers).map(row => {
             const ticked = row.keys.filter(k => k !== row.otherKey);
-            const said = row.keys.includes(row.otherKey) ? row.ownWords : null;
+            // Q1's own words stand on their own, with or without a tick, and come first (27 Nov 2026).
+            const wordsFirst = row.otherKey === ONBOARDING_V2_OTHER_KEYS.meet;
+            const said = wordsFirst || row.keys.includes(row.otherKey) ? row.ownWords : null;
             return (
               <Answer key={row.title} label={row.title}>
                 {ticked.length || said ? (
                   <ul className="space-y-0.5">
+                    {wordsFirst && said && <li>“{said}”</li>}
                     {ticked.map(k => <li key={k}>{shortLabelFor(row.options, k)}</li>)}
-                    {said && <li>“{said}”</li>}
+                    {!wordsFirst && said && <li>“{said}”</li>}
                   </ul>
                 ) : <Missing />}
               </Answer>

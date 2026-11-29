@@ -3,11 +3,12 @@
 // flow.ts is pure (no axios, store or router), so this imports it and runs it: which screen a URL may show, whether
 // a question can be left, what confirm sends, which value a profile field shows, the brief's words.
 import {
-  ONBOARDING_V2_COPY, ONBOARDING_V2_FIND, ONBOARDING_V2_MEET, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
+  ONBOARDING_V2_COPY, ONBOARDING_V2_FIND, ONBOARDING_V2_MEET, ONBOARDING_V2_MEET_TICKS, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF,
   type OnboardingV2Answers,
 } from '@rsn/shared';
 import {
-  QUESTIONS, WELCOME, SIGNUP, PROFILE, SELF_GUESS_LINE, FROM_LINKEDIN, SPECIFIC, OWN_WORDS_MAX, LOCATION, PROFILE_MAX, locationProblem,
+  QUESTIONS, WELCOME, SIGNUP, PROFILE, SELF_GUESS_LINE, FROM_LINKEDIN, SPECIFIC, OWN_WORDS_MAX, MEET_WORDS, LOCATION,
+  withMeetWords, meetWordsCount, answerLinesOf, PROFILE_MAX, locationProblem,
   LINKEDIN_EMPTY, LINKEDIN_EXAMPLE,
   questionFor, questionProblem, firstIncomplete, stepToShow, stepAfter, stepBefore, parseEdit,
   toggleKey, confirmBody, draftPatch, profileValue, profileInput, linkedinForInput, linkedinInputProblem,
@@ -78,12 +79,13 @@ describe('the four questions (screens 3 to 6)', () => {
   it('come in the brief\'s order, numbered 1 to 4, with its titles, helper lines and options', () => {
     // 25 Oct review: every question takes all the answers that apply.
     expect(QUESTIONS.map(x => [x.step, x.number, x.title, x.hint])).toEqual([
-      ['q1', 1, 'Who would you like to meet?', 'Select all that apply.'],
+      // 27 Nov 2026 (Stefan): Q1 asks who and why, in the member's own words.
+      ['q1', 1, 'Who would you like to meet, and why?', 'Say it in your own words. The more specific you are, the better we can match you.'],
       ['q2', 2, 'What are you hoping to find?', 'Select all that apply.'],
       ['q3', 3, 'What can you offer others?', 'Select all that apply.'],
       ['q4', 4, 'How would you describe yourself?', 'Select all that apply.'],
     ]);
-    expect(QUESTIONS.map(x => x.options)).toEqual([ONBOARDING_V2_MEET, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF]);
+    expect(QUESTIONS.map(x => x.options)).toEqual([ONBOARDING_V2_MEET_TICKS, ONBOARDING_V2_FIND, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF]);
     expect(QUESTIONS.map(x => x.title)).toEqual([
       ONBOARDING_V2_COPY.meet.title, ONBOARDING_V2_COPY.find.title, ONBOARDING_V2_COPY.offer.title, ONBOARDING_V2_COPY.self.title,
     ]);
@@ -109,8 +111,8 @@ describe('the four questions (screens 3 to 6)', () => {
     }
   });
 
-  it('take every answer of the question at once, "Something else" included once it has its words', () => {
-    for (const x of QUESTIONS) {
+  it('take every answer of the question at once, "Something else" included once it has its words (Q2 to Q4)', () => {
+    for (const x of QUESTIONS.filter(x => !x.wordsFirst)) {
       const all = x.options.map(o => o.key).reduce<string[]>((chosen, key) => toggleKey(chosen, key), []);
       expect(all).toEqual(x.options.map(o => o.key));
       const answered = withOwnWords(withKeys(NONE, x, all), x, 'bakers in Vienna');
@@ -119,18 +121,33 @@ describe('the four questions (screens 3 to 6)', () => {
     }
   });
 
-  it('each end in "Something else", whose words are required, up to 120 characters, in the server\'s own sentences', () => {
+  it('Q2 to Q4 each end in "Something else", whose words are required, up to 120 characters, in the server\'s own sentences', () => {
     expect(OWN_WORDS_MAX).toBe(120);
     expect(QUESTIONS.map(x => [x.ownWordsKey, x.ownWordsField])).toEqual([
       ['meet_other', 'meetOther'], ['find_other', 'findOther'], ['offer_other', 'offerOther'], ['self_other', 'selfOther'],
     ]);
-    for (const x of QUESTIONS) expect(x.options[x.options.length - 1].key).toBe(x.ownWordsKey);
+    for (const x of QUESTIONS.slice(1)) expect(x.options[x.options.length - 1].key).toBe(x.ownWordsKey);
     expect(QUESTIONS.map(x => x.ownWordsMissing)).toEqual([
-      'Tell us who you would like to meet.',
+      'Tell us who you would like to meet, or tick what fits.',
       'Tell us what you are hoping to find.',
       'Tell us what you can offer.',
       'Tell us how you would describe yourself.',
     ]);
+  });
+
+  // 27 Nov 2026 (Stefan: "too non specific", "I have to scroll down to see that I can write something else").
+  it('Q1 asks who and why in the member\'s own words first, up to 500 characters, with the ticks optional under them', () => {
+    const q1 = q('q1');
+    expect(q1.title).toBe('Who would you like to meet, and why?');
+    expect(q1.hint).toBe('Say it in your own words. The more specific you are, the better we can match you.');
+    expect(q1.wordsFirst).toEqual({
+      placeholder: 'e.g. Founders of food or farming start-ups in the Nordics who are about to raise their first round. I can share how I raised mine.',
+      ticks: 'Or tick what fits (optional)',
+    });
+    expect(MEET_WORDS).toEqual({ max: 500, countFrom: 400 });
+    // "Something else" is no tick on Q1: the box is the member's own words.
+    expect(q1.options.map(o => o.key)).toEqual(ONBOARDING_V2_MEET.map(o => o.key).filter(k => k !== 'meet_other'));
+    expect(QUESTIONS.filter(x => x.wordsFirst).map(x => x.step)).toEqual(['q1']);
   });
 
   it('Q2 has the optional "anything specific" box, with the brief\'s example as its placeholder, up to 300 characters', () => {
@@ -153,15 +170,43 @@ describe('the four questions (screens 3 to 6)', () => {
 
 describe('whether a question can be left', () => {
   it('needs one answer at least', () => {
+    expect(questionProblem(q('q2'), { ...DONE, hopingToFind: [] })).toBe('empty');
     expect(questionProblem(q('q1'), NONE)).toBe('empty');
     expect(questionProblem(q('q1'), DONE)).toBeNull();
   });
 
   it('"Something else" needs its words, and spaces are not words', () => {
-    const other = { ...DONE, lookingToMeet: ['meet_other' as const] };
-    expect(questionProblem(q('q1'), other)).toBe('own-words');
-    expect(questionProblem(q('q1'), { ...other, meetOther: '   ' })).toBe('own-words');
-    expect(questionProblem(q('q1'), { ...other, meetOther: 'bakers in Vienna' })).toBeNull();
+    const other = { ...DONE, hopingToFind: ['find_other' as const] };
+    expect(questionProblem(q('q2'), other)).toBe('own-words');
+    expect(questionProblem(q('q2'), { ...other, findOther: '   ' })).toBe('own-words');
+    expect(questionProblem(q('q2'), { ...other, findOther: 'bakers in Vienna' })).toBeNull();
+  });
+
+  it('Q1 is answered by words alone, ticks alone, or both; spaces are not words, and an old "Something else" tick is no answer', () => {
+    expect(questionProblem(q('q1'), { ...NONE, meetOther: 'bakers in Vienna' })).toBeNull();
+    expect(questionProblem(q('q1'), { ...NONE, lookingToMeet: ['meet_hiring'] })).toBeNull();
+    expect(questionProblem(q('q1'), { ...NONE, lookingToMeet: ['meet_hiring'], meetOther: 'bakers' })).toBeNull();
+    expect(questionProblem(q('q1'), { ...NONE, meetOther: '   ' })).toBe('empty');
+    expect(questionProblem(q('q1'), { ...NONE, meetOther: '' })).toBe('empty');
+    expect(questionProblem(q('q1'), { ...NONE, lookingToMeet: ['meet_other'], meetOther: ' ' })).toBe('empty');
+    expect(problemMessage(q('q1'), 'empty')).toBe('Tell us who you would like to meet, or tick what fits.');
+    expect(firstIncomplete({ ...DONE, lookingToMeet: [], meetOther: 'bakers' })).toBeNull();
+  });
+
+  it('Q1\'s words are cut at 500 characters as they are typed or pasted, counted as code points', () => {
+    expect(withMeetWords(NONE, 'a'.repeat(500)).meetOther).toBe('a'.repeat(500));
+    expect(withMeetWords(NONE, 'a'.repeat(501)).meetOther).toBe('a'.repeat(500));
+    expect(withMeetWords(NONE, '😀'.repeat(501)).meetOther).toBe('😀'.repeat(500));
+    expect(withMeetWords(DONE, 'パン屋').meetOther).toBe('パン屋');
+    expect(withMeetWords(DONE, '')).toEqual({ ...DONE, meetOther: '' });
+  });
+
+  it('Q1\'s counter shows from 400 characters, near the limit, and counts an emoji as one', () => {
+    expect(meetWordsCount('a'.repeat(399))).toBeNull();
+    expect(meetWordsCount('a'.repeat(400))).toBe('400/500');
+    expect(meetWordsCount('😀'.repeat(450))).toBe('450/500');
+    expect(meetWordsCount('a'.repeat(500))).toBe('500/500');
+    expect(meetWordsCount('')).toBeNull();
   });
 
   it('words left in the box of an option that is not ticked do not matter', () => {
@@ -176,7 +221,7 @@ describe('whether a question can be left', () => {
 
   it('says why a question cannot be left, in the server\'s own sentences: none ticked, or no words', () => {
     expect(ANSWER_NEEDED).toBe('Select at least one answer.');
-    expect(problemMessage(q('q1'), 'empty')).toBe('Select at least one answer.');
+    expect(problemMessage(q('q3'), 'empty')).toBe('Select at least one answer.');
     expect(problemMessage(q('q2'), 'own-words')).toBe('Tell us what you are hoping to find.');
     expect(problemMessage(q('q4'), 'own-words')).toBe('Tell us how you would describe yourself.');
   });
@@ -241,7 +286,7 @@ describe('which screen to show', () => {
   });
 
   it('a step the flow\'s own buttons opened is shown as asked: Back from an [Edit] reaches the profile even with an answer left open', () => {
-    const open = { ...DONE, lookingToMeet: ['meet_other' as const] };
+    const open = { ...DONE, lookingToMeet: [] };
     expect(stepToShow('profile', 'profile', open)).toBe('q1');
     expect(stepToShow('profile', 'profile', open, true)).toBe('profile');
     expect(stepToShow('q3', 'welcome', NONE, true)).toBe('q3');
@@ -380,12 +425,15 @@ describe('what goes to the server', () => {
       findOther: 'left over', findSpecific: '  a lead investor  ', offerOther: '', selfOther: '  ',
     });
     expect(body).toEqual({
-      lookingToMeet: ['meet_investors', 'meet_other'], meetOther: 'bakers in Vienna',
+      // Q1's words are sent with or without a tick, and the old "Something else" tick is not (27 Nov 2026).
+      lookingToMeet: ['meet_investors'], meetOther: 'bakers in Vienna',
       hopingToFind: ['find_funding'], findOther: null, findSpecific: 'a lead investor',
       canOffer: ['offer_advice_mentoring'], offerOther: null,
       selfKinds: ['self_founder_owner'], selfOther: null,
     });
     expect(confirmBody({ ...DONE, findSpecific: '   ' }).findSpecific).toBeNull();
+    expect(confirmBody({ ...DONE, lookingToMeet: [], meetOther: ' potters in Porto ' })).toMatchObject({ lookingToMeet: [], meetOther: 'potters in Porto' });
+    expect(confirmBody({ ...DONE, meetOther: '   ' }).meetOther).toBeNull();
   });
 
   it('confirm carries the profile only when there is one', () => {
@@ -452,7 +500,8 @@ describe('what goes to the server', () => {
   });
 
   it('a draft save carries one question, its words (null when not ticked) and the next step; Q2 also its specific box', () => {
-    expect(draftPatch(q('q1'), { ...DONE, meetOther: 'x' }, 'q2')).toEqual({ lookingToMeet: ['meet_investors'], meetOther: null, step: 'q2' });
+    expect(draftPatch(q('q1'), { ...DONE, meetOther: ' x ' }, 'q2')).toEqual({ lookingToMeet: ['meet_investors'], meetOther: 'x', step: 'q2' });
+    expect(draftPatch(q('q1'), { ...DONE, lookingToMeet: ['meet_other'], meetOther: '' }, 'q2')).toEqual({ lookingToMeet: [], meetOther: null, step: 'q2' });
     expect(draftPatch(q('q2'), { ...DONE, hopingToFind: ['find_other'], findOther: ' Vienna ', findSpecific: ' seed ' }, 'q3'))
       .toEqual({ hopingToFind: ['find_other'], findOther: 'Vienna', findSpecific: 'seed', step: 'q3' });
     expect(draftPatch(q('q3'), DONE, 'q4')).toEqual({ canOffer: ['offer_advice_mentoring'], offerOther: null, step: 'q4' });
@@ -471,8 +520,16 @@ describe('screen 7\'s fields', () => {
   });
 
   it('"Your answers" reads back the short labels, with their own words in place of "Something else"', () => {
+    expect(answerSummary(q('q2'), { ...DONE, hopingToFind: ['find_funding', 'find_other'], findOther: ' a crew ' }))
+      .toBe('Raising funding · “a crew”');
+    // Q1: their own words first, then what they ticked; never "Something else" (27 Nov 2026).
     expect(answerSummary(q('q1'), { ...DONE, lookingToMeet: ['meet_investors', 'meet_other'], meetOther: ' bakers in Vienna ' }))
-      .toBe('Investors · “bakers in Vienna”');
+      .toBe('“bakers in Vienna” · Investors');
+    expect(answerSummary(q('q1'), { ...NONE, meetOther: 'bakers' })).toBe('“bakers”');
+    expect(answerSummary(q('q1'), { ...NONE, lookingToMeet: ['meet_other'], meetOther: '  ' })).toBe('');
+    expect(answerLinesOf(q('q1'), { ...DONE, lookingToMeet: ['meet_investors', 'meet_hiring'], meetOther: 'bakers' }))
+      .toEqual(['“bakers”', 'Investors · People who are hiring']);
+    expect(answerLinesOf(q('q2'), DONE)).toEqual(['Raising funding']);
     expect(answerSummary(q('q4'), DONE)).toBe('Founder or business owner');
     expect(answerSummary(q('q3'), NONE)).toBe('');
   });

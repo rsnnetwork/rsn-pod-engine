@@ -10,7 +10,7 @@
 
 import { query } from '../../db';
 import {
-  ONBOARDING_V2_FIND, ONBOARDING_V2_MEET, ONBOARDING_V2_OFFER, ONBOARDING_V2_SELF, onboardingDone, shortLabelFor,
+  ONBOARDING_V2_FIND, ONBOARDING_V2_MEET, ONBOARDING_V2_OFFER, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_SELF, onboardingDone, shortLabelFor,
 } from '@rsn/shared';
 import type { AdminOnboardingAnswers, OnboardingOption } from '@rsn/shared';
 import { isFindV2Key, isMeetV2Key, isOfferV2Key, isSelfV2Key } from './answers-v2.map';
@@ -45,7 +45,8 @@ export function answersFromRow(row: AnswerRow): AdminOnboardingAnswers {
   const v1Keys = [...new Set([...(row.onboarding_intent ? [row.onboarding_intent] : []), ...lists.flat().filter(k => !isV2(k))])];
   return {
     version: row.onboarding_version,
-    lookingToMeet: meet.filter(isMeetV2Key),
+    // Q1's "Something else" tick, from before 27 Nov 2026, says nothing the words beside it do not.
+    lookingToMeet: meet.filter(isMeetV2Key).filter(k => k !== ONBOARDING_V2_OTHER_KEYS.meet),
     meetOther: row.meet_other,
     hopingToFind: find.filter(isFindV2Key),
     findOther: row.find_other,

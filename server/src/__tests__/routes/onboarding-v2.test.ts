@@ -410,6 +410,15 @@ describe('POST /onboarding/v2/confirm', () => {
     }));
   });
 
+  it('takes Q1 answered with words alone, and hands the words to the searches', async () => {
+    const words = 'Founders of food or farming start-ups in the Nordics who are about to raise their first round.';
+    mockConfirm.mockResolvedValueOnce({ changed: true, firstCompletion: false, answers: { ...ANSWERS, lookingToMeet: [], meetOther: words } });
+    const res = await authAs('u-words')(request(app).post('/onboarding/v2/confirm').send({ ...ANSWERS, lookingToMeet: [], meetOther: words }));
+    expect(res.status).toBe(200);
+    expect(mockConfirm).toHaveBeenCalledWith('u-words', expect.objectContaining({ lookingToMeet: [], meetOther: words }));
+    expect(mockSync).toHaveBeenCalledWith('u-words', [], words);
+  });
+
   it('refuses an unfinished set, "Something else" without words, and a made-up time zone', async () => {
     const bad = [
       { ...ANSWERS, selfKinds: [] },
@@ -424,7 +433,12 @@ describe('POST /onboarding/v2/confirm', () => {
       expect(res.status).toBe(400);
     }
     const res = await asRefused(request(app).post('/onboarding/v2/confirm').send({ ...ANSWERS, lookingToMeet: ['meet_other'] }));
-    expect(res.body.error.details).toEqual({ meetOther: ['Tell us who you would like to meet.'] });
+    // Q1 (27 Nov 2026): the old "Something else" tick alone, with no words, is no answer, said under the words box.
+    expect(res.body.error.details).toEqual({ meetOther: ['Tell us who you would like to meet, or tick what fits.'] });
+    const nothing = await asRefused(request(app).post('/onboarding/v2/confirm').send({ ...ANSWERS, lookingToMeet: [], meetOther: '   ' }));
+    expect(nothing.body.error.details).toEqual({ meetOther: ['Tell us who you would like to meet, or tick what fits.'] });
+    const tooLong = await asRefused(request(app).post('/onboarding/v2/confirm').send({ ...ANSWERS, lookingToMeet: [], meetOther: 'x'.repeat(501) }));
+    expect(tooLong.body.error.details).toEqual({ meetOther: ['Keep this under 500 characters.'] });
     // Fix round 1 (M3): a missing question says to answer it, never "Required".
     const { selfKinds: _omitted, ...withoutQ4 } = ANSWERS;
     const missing = await asRefused(request(app).post('/onboarding/v2/confirm').send(withoutQ4));

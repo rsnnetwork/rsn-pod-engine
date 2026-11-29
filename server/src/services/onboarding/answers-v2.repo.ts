@@ -12,9 +12,9 @@
 import { query, transaction } from '../../db';
 import logger from '../../config/logger';
 import { NotFoundError, ValidationError } from '../../middleware/errors';
-import { ONBOARDING_V2_MEET, ONBOARDING_V2_STEPS, isLocationComplete, shortLabelFor } from '@rsn/shared';
+import { ONBOARDING_V2_MEET, ONBOARDING_V2_OTHER_KEYS, ONBOARDING_V2_STEPS, isLocationComplete, shortLabelFor } from '@rsn/shared';
 import type {
-  OnboardingStatus, OnboardingV2Answers, OnboardingV2State, OnboardingV2Step, TourOutcome,
+  MeetV2Key, OnboardingStatus, OnboardingV2Answers, OnboardingV2State, OnboardingV2Step, TourOutcome,
 } from '@rsn/shared';
 import { v2FromV1, isMeetV2Key, isFindV2Key, isOfferV2Key, isSelfV2Key } from './answers-v2.map';
 import { chosenFrom, linkedinBlock, sourcesFromRow, shownPrefill, type LinkedinRow } from './linkedin-v2';
@@ -63,11 +63,20 @@ const iso = (v: Date | string | null): string | null => (v == null ? null : new 
 /** One answer layer: a field is undefined when this layer says nothing about it. */
 type Layer = Partial<OnboardingV2Answers>;
 
-/** The member's confirmed v2 answers, question by question; a question with no v2 key says nothing. */
+/**
+ * Q1's ticks without "Something else": the words box replaced it on 27 Nov 2026, and answers saved before still
+ * hold it. Their words, in meet_other, are Q1's own words now.
+ */
+const meetTicksOf = (keys: readonly MeetV2Key[]): MeetV2Key[] => keys.filter(k => k !== ONBOARDING_V2_OTHER_KEYS.meet);
+
+/**
+ * The member's confirmed v2 answers, question by question; a question with no v2 key says nothing. Q1 also says
+ * something with words alone, no tick (27 Nov 2026).
+ */
 function confirmedLayer(row: StateRow): Layer {
   const out: Layer = {};
   const meet = (row.looking_to_meet ?? []).filter(isMeetV2Key);
-  if (meet.length) Object.assign(out, { lookingToMeet: meet, meetOther: row.meet_other });
+  if (meet.length || row.meet_other) Object.assign(out, { lookingToMeet: meetTicksOf(meet), meetOther: row.meet_other });
   const find = (row.hoping_to_find ?? []).filter(isFindV2Key);
   if (find.length) Object.assign(out, { hopingToFind: find, findOther: row.find_other, findSpecific: row.find_specific });
   const offer = (row.can_offer ?? []).filter(isOfferV2Key);
@@ -119,7 +128,7 @@ function resolveAnswers(row: StateRow): { answers: OnboardingV2Answers; prefille
   };
 
   const a: OnboardingV2Answers = {
-    lookingToMeet: pickArray('lookingToMeet'),
+    lookingToMeet: meetTicksOf(pickArray('lookingToMeet')),
     meetOther: pickText('meetOther'),
     hopingToFind: pickArray('hopingToFind'),
     findOther: pickText('findOther'),
@@ -129,8 +138,7 @@ function resolveAnswers(row: StateRow): { answers: OnboardingV2Answers; prefille
     selfKinds: pickArray('selfKinds'),
     selfOther: pickText('selfOther'),
   };
-  // A box's words belong to its option: shown only while it is chosen.
-  if (!a.lookingToMeet.includes('meet_other')) a.meetOther = null;
+  // A box's words belong to its option: shown only while it is chosen. Q1's words have no option (27 Nov 2026).
   if (!a.hopingToFind.includes('find_other')) a.findOther = null;
   if (!a.canOffer.includes('offer_other')) a.offerOther = null;
   if (!a.selfKinds.includes('self_other')) a.selfOther = null;
@@ -251,10 +259,10 @@ interface BeforeRow {
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every(x => b.includes(x));
 
-/** Did these answers change anything a search or a card depends on? */
+/** Did these answers change anything a search or a card depends on? An old "Something else" tick is no answer. */
 function sameAnswers(before: BeforeRow, a: OnboardingV2Answers): boolean {
   return before.onboarding_version === 2
-    && sameSet((before.looking_to_meet ?? []).filter(isMeetV2Key), a.lookingToMeet)
+    && sameSet(meetTicksOf((before.looking_to_meet ?? []).filter(isMeetV2Key)), meetTicksOf(a.lookingToMeet))
     && sameSet((before.hoping_to_find ?? []).filter(isFindV2Key), a.hopingToFind)
     && sameSet((before.can_offer ?? []).filter(isOfferV2Key), a.canOffer)
     && sameSet((before.self_kinds ?? []).filter(isSelfV2Key), a.selfKinds)
@@ -288,7 +296,7 @@ export interface ConfirmResultV2 {
  */
 export async function confirm(userId: string, input: ConfirmInputV2): Promise<ConfirmResultV2> {
   const answers: OnboardingV2Answers = {
-    lookingToMeet: input.lookingToMeet, meetOther: input.meetOther,
+    lookingToMeet: meetTicksOf(input.lookingToMeet), meetOther: input.meetOther,
     hopingToFind: input.hopingToFind, findOther: input.findOther, findSpecific: input.findSpecific,
     canOffer: input.canOffer, offerOther: input.offerOther,
     selfKinds: input.selfKinds, selfOther: input.selfOther,
@@ -391,9 +399,10 @@ export async function confirm(userId: string, input: ConfirmInputV2): Promise<Co
       source: 'tickbox_v2',
       userDesignation: roleTitles.map(t => normalizeDesignation(t)).find(Boolean) ?? null,
       userRoles: roleTitles,
+      // Their own words first: they say who, the ticks only what kind (27 Nov 2026).
       desiredPeople: [
-        ...answers.lookingToMeet.filter(k => k !== 'meet_other').map(k => shortLabelFor(ONBOARDING_V2_MEET, k)),
         ...(answers.meetOther ? [answers.meetOther] : []),
+        ...answers.lookingToMeet.map(k => shortLabelFor(ONBOARDING_V2_MEET, k)),
       ],
       desiredDesignations: desiredDesignationsV2(answers.lookingToMeet, answers.hopingToFind),
       userCanOffer: offerText,

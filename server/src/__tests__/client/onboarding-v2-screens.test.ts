@@ -114,9 +114,12 @@ describe('screens 3 to 6, the questions', () => {
   it('every option is a checkbox with the brief\'s label, ticked as answered', () => {
     const markup = html('q1', { ...NONE, lookingToMeet: ['meet_investors'] });
     expect(markup.match(/role="checkbox"/g)).toHaveLength(flow.QUESTIONS[0].options.length);
-    expect(words(markup)).toEqual(flow.QUESTIONS[0].options.map(o => o.label));
+    // Q1: the words box (named by the question), the quiet heading, then the ticks.
+    expect(words(markup)).toEqual([q('q1').title, 'Or tick what fits (optional)', ...flow.QUESTIONS[0].options.map(o => o.label)]);
     expect(markup).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*I would like to meet investors\./);
     expect(markup.match(/aria-checked="true"/g)).toHaveLength(1);
+    const q2 = html('q2', { ...NONE, hopingToFind: ['find_funding'] });
+    expect(words(q2).slice(0, flow.QUESTIONS[1].options.length)).toEqual(flow.QUESTIONS[1].options.map(o => o.label));
   });
 
   // 25 Oct review (ONB-01): at three the rest used to grey out ("You've chosen three. Untick one to choose another.").
@@ -142,8 +145,8 @@ describe('screens 3 to 6, the questions', () => {
 
   it('the options are described by the helper line, and by the error when it shows', () => {
     const described = (markup: string) => markup.match(/role="group"[^>]*aria-describedby="([^"]*)"/)?.[1].split(' ') ?? [];
-    expect(described(html('q1', NONE, { hintId: 'hint' }))).toEqual(['hint']);
-    const full = html('q1', { ...NONE, lookingToMeet: ['meet_investors', 'meet_founders_owners', 'meet_specialists', 'meet_hiring', 'meet_managers_leaders'] },
+    expect(described(html('q2', NONE, { hintId: 'hint' }))).toEqual(['hint']);
+    const full = html('q2', { ...NONE, hopingToFind: ['find_customers', 'find_funding', 'find_cofounder', 'find_hire', 'find_partners'] },
       { hintId: 'hint', listError: 'Select at least one answer.' });
     const ids = described(full);
     expect(ids[0]).toBe('hint');
@@ -161,15 +164,65 @@ describe('screens 3 to 6, the questions', () => {
   });
 
   it('"Something else" opens a box of up to 120 characters, right under it, with its count and, when empty, the reason', () => {
-    expect(html('q1', NONE)).not.toContain('In your own words');
-    const open = html('q1', { ...NONE, lookingToMeet: ['meet_other'], meetOther: 'bakers' }, { ownWordsError: 'Tell us who you would like to meet.' });
+    expect(html('q3', NONE)).not.toContain('In your own words');
+    const open = html('q3', { ...NONE, canOffer: ['offer_other'], offerOther: 'bakers' }, { ownWordsError: 'Tell us what you can offer.' });
     expect(open).toContain('In your own words');
     expect(open).toContain('maxLength="120"');
     expect(open).toContain('6/120');
-    expect(open).toContain('Tell us who you would like to meet.');
+    expect(open).toContain('Tell us what you can offer.');
     expect(open).toContain('aria-invalid="true"');
     // The box comes after the last option ("Something else") and before anything else.
     expect(open.indexOf('In your own words')).toBeGreaterThan(open.indexOf("Something else. I'd like to say it in my own words."));
+  });
+
+  // 27 Nov 2026 (Stefan, on /onboarding?edit=q1: "too non specific", "I have to scroll down to see that I can write something else").
+  describe("Q1 opens with the member's own words", () => {
+    const box = (markup: string) => markup.match(/<textarea[^>]*>/)?.[0] ?? '';
+
+    it('a large box, always there, before every tick, named by the question, its example as the placeholder', () => {
+      const markup = html('q1', NONE, { hintId: 'hint' });
+      expect(markup.match(/<textarea/g)).toHaveLength(1);
+      expect(markup.indexOf('<textarea')).toBeLessThan(markup.indexOf('role="checkbox"'));
+      expect(box(markup)).toContain('rows="5"');
+      expect(box(markup)).toContain('placeholder="e.g. Founders of food or farming start-ups in the Nordics who are about to raise their first round. I can share how I raised mine."');
+      const id = box(markup).match(/ id="([^"]+)"/)![1];
+      expect(markup).toContain(`<label for="${id}" class="sr-only">Who would you like to meet, and why?</label>`);
+      // The helper line under the title describes the box.
+      expect(box(markup)).toMatch(/aria-describedby="hint[ "]/);
+    });
+
+    it('no "Something else" tick and no "In your own words" box: the ticks sit under a quiet heading, which names them', () => {
+      const markup = html('q1', { ...NONE, lookingToMeet: ['meet_investors'] });
+      expect(markup).not.toContain("Something else. I'd like to say it in my own words.");
+      expect(markup).not.toContain('In your own words');
+      const heading = markup.match(/<p id="([^"]+)"[^>]*>Or tick what fits \(optional\)<\/p>/);
+      expect(heading).not.toBeNull();
+      expect(markup).toMatch(new RegExp(`role="group" aria-labelledby="${heading![1]}"`));
+      expect(markup.indexOf('Or tick what fits')).toBeLessThan(markup.indexOf('role="checkbox"'));
+    });
+
+    it('shows the words as typed, markup included, as text', () => {
+      const markup = html('q1', { ...NONE, meetOther: '<script>alert(1)</script> bakers' });
+      expect(markup).toContain('&lt;script&gt;alert(1)&lt;/script&gt; bakers</textarea>');
+      expect(markup).not.toContain('<script>');
+    });
+
+    it('counts code points, so it sets no maxLength (a browser would count UTF-16), and its counter shows near the limit', () => {
+      expect(box(html('q1', { ...NONE, meetOther: 'bakers' }))).not.toMatch(/maxLength/i);
+      expect(html('q1', { ...NONE, meetOther: 'a'.repeat(399) })).not.toContain('/500');
+      expect(html('q1', { ...NONE, meetOther: '😀'.repeat(450) })).toContain('450/500');
+      const full = html('q1', { ...NONE, meetOther: 'a'.repeat(500) });
+      expect(full).toContain('500/500');
+      const id = box(full).match(/ id="([^"]+)"/)![1];
+      expect(box(full)).toContain(`${id}-count`);
+    });
+
+    it('with neither words nor ticks, the reason is said under the box, and the box is marked', () => {
+      const markup = html('q1', NONE, { ownWordsError: 'Tell us who you would like to meet, or tick what fits.' });
+      expect(markup).toMatch(/role="alert">Tell us who you would like to meet, or tick what fits\./);
+      expect(box(markup)).toContain('aria-invalid="true"');
+      expect(markup.indexOf('role="alert"')).toBeLessThan(markup.indexOf('Or tick what fits'));
+    });
   });
 
   it('Q2 has the optional box, its label and the brief\'s example as placeholder, up to 300 characters; no other question has it', () => {
@@ -287,7 +340,8 @@ describe('screen 7, "Your answers"', () => {
 
   it('reads their answers back, their own words in place of "Something else", and says what is still open', () => {
     const markup = html();
-    expect(markup).toContain('Investors · “bakers”');
+    // Q1: their own words first (27 Nov 2026).
+    expect(markup).toContain('“bakers” · Investors');
     expect(markup).toContain('“a seed round”');
     expect(markup.split('data-testid="answer-q4"')[1]).toContain('This one still needs an answer.');
     expect(markup.split('data-testid="answer-q3"')[1].split('data-testid')[0]).not.toContain('still needs');

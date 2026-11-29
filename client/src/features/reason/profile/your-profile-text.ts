@@ -2,7 +2,7 @@
 // What "Your profile" says, and where it links (21 Oct 2026). Pure on purpose (no React, axios, store or router),
 // so a test can run it: server/src/__tests__/client/reason-your-profile.test.ts.
 import { canBring, type OnboardingV2Answers, type PublicMember } from '@rsn/shared';
-import { answerSummary, questionFor, zoneLabel } from '../../onboarding/flow';
+import { answerLinesOf, questionFor, zoneLabel } from '../../onboarding/flow';
 import { linkedinLink } from '../human/profile-text';
 import { visibleText } from '../person';
 
@@ -29,7 +29,7 @@ const some = (text: string | null): string[] => (text ? [text] : []);
 
 /**
  * "Only you see this": what you want, which no other member is ever shown, as you answered it. The short labels and
- * your own words in quotes, exactly as screen 7 shows them (answerSummary), never the wording the matcher keeps for
+ * your own words in quotes, exactly as screen 7 shows them (answerLinesOf), never the wording the matcher keeps for
  * them and never the reason given on the request form (final review, 21 Oct 2026). Then your time zone.
  */
 export function privateRows(state: { answers: OnboardingV2Answers; profile: { timezone: string | null } }): PrivateRow[] {
@@ -48,7 +48,9 @@ export function privateRows(state: { answers: OnboardingV2Answers; profile: { ti
  */
 export function answerLines(step: 'q1' | 'q2' | 'q3', answers: OnboardingV2Answers): string[] {
   const specific = step === 'q2' ? visibleText(answers.findSpecific) : null;
-  return [...some(visibleText(answerSummary(questionFor(step)!, answers))), ...(specific ? [`“${specific}”`] : [])];
+  // Q1's own words are a line of their own, before what was ticked (27 Nov 2026).
+  const lines = answerLinesOf(questionFor(step)!, answers).flatMap((line) => some(visibleText(line)));
+  return [...lines, ...(specific ? [`“${specific}”`] : [])];
 }
 
 /**

@@ -74,7 +74,7 @@ describe('the draft: any part of the answers, as the member moves through', () =
   it('accepts every meet, find and self option at once', () => {
     const r = draftSchemaV2.safeParse({ lookingToMeet: ALL_MEET, hopingToFind: ALL_FIND, selfKinds: ALL_SELF });
     expect(issues(r)).toEqual([]);
-    expect(r.success && r.data).toMatchObject({ lookingToMeet: ALL_MEET, hopingToFind: ALL_FIND, selfKinds: ALL_SELF });
+    expect(r.success && r.data).toMatchObject({ lookingToMeet: ALL_MEET.filter(k => k !== 'meet_other'), hopingToFind: ALL_FIND, selfKinds: ALL_SELF });
   });
 
   it('refuses 21 keys in a list, in words, and takes 20', () => {
@@ -89,9 +89,11 @@ describe('the draft: any part of the answers, as the member moves through', () =
     expect(r.selfKinds).toEqual(['self_employee', 'self_manager_leader']);
   });
 
-  it('refuses words over their length', () => {
-    expect(draftSchemaV2.safeParse({ meetOther: 'x'.repeat(121) }).success).toBe(false);
-    expect(draftSchemaV2.safeParse({ meetOther: 'x'.repeat(120) }).success).toBe(true);
+  it("refuses words over their length: Q1's own words hold 500, the other boxes 120", () => {
+    expect(draftSchemaV2.safeParse({ meetOther: 'x'.repeat(501) }).success).toBe(false);
+    expect(draftSchemaV2.safeParse({ meetOther: 'x'.repeat(500) }).success).toBe(true);
+    expect(draftSchemaV2.safeParse({ findOther: 'x'.repeat(121) }).success).toBe(false);
+    expect(draftSchemaV2.safeParse({ findOther: 'x'.repeat(120) }).success).toBe(true);
     expect(draftSchemaV2.safeParse({ findSpecific: 'x'.repeat(301) }).success).toBe(false);
     expect(draftSchemaV2.safeParse({ findSpecific: 'x'.repeat(300) }).success).toBe(true);
   });
@@ -106,6 +108,71 @@ describe('the draft: any part of the answers, as the member moves through', () =
   });
 });
 
+// 27 Nov 2026 (Stefan): Q1 is the member's own words first, with optional ticks under them.
+describe("confirm: Q1, the member's own words", () => {
+  const MISSING = 'meetOther: Tell us who you would like to meet, or tick what fits.';
+
+  it('takes words alone, with no tick, and keeps them as typed', () => {
+    const r = confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: [], meetOther: 'Founders of oat-milk start-ups in Malmo' });
+    expect(issues(r)).toEqual([]);
+    expect(r.success && r.data).toMatchObject({ lookingToMeet: [], meetOther: 'Founders of oat-milk start-ups in Malmo' });
+  });
+
+  it('takes ticks alone, and both together', () => {
+    expect(issues(confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: ['meet_investors'], meetOther: null }))).toEqual([]);
+    const both = confirmSchemaV2.parse({ ...GOOD, lookingToMeet: ['meet_investors'], meetOther: 'seed investors in Oslo' });
+    expect(both).toMatchObject({ lookingToMeet: ['meet_investors'], meetOther: 'seed investors in Oslo' });
+  });
+
+  it.each([
+    ['nothing at all', { lookingToMeet: [] }],
+    ['null words', { lookingToMeet: [], meetOther: null }],
+    ['empty words', { lookingToMeet: [], meetOther: '' }],
+    ['only spaces', { lookingToMeet: [], meetOther: '    ' }],
+    ['only line breaks and tabs', { lookingToMeet: [], meetOther: '\n\t\r\n' }],
+  ])('refuses %s, under the words box', (_name, q1) => {
+    expect(issues(confirmSchemaV2.safeParse({ ...GOOD, meetOther: undefined, ...q1 }))).toEqual([MISSING]);
+  });
+
+  it('holds exactly 500 characters and refuses 501', () => {
+    expect(issues(confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: [], meetOther: 'a'.repeat(500) }))).toEqual([]);
+    expect(issues(confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: [], meetOther: 'a'.repeat(501) })))
+      .toEqual(['meetOther: Keep this under 500 characters.']);
+  });
+
+  it('counts an emoji or a letter of any script as one character, as the database does', () => {
+    const emoji = '😀'.repeat(500);
+    expect(emoji.length).toBe(1000);
+    expect(confirmSchemaV2.parse({ ...GOOD, lookingToMeet: [], meetOther: emoji }).meetOther).toBe(emoji);
+    expect(confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: [], meetOther: `${emoji}😀` }).success).toBe(false);
+    const words = 'パン屋さんと話したい。Bäcker in Wien. مخابز في دبي';
+    expect(confirmSchemaV2.parse({ ...GOOD, lookingToMeet: [], meetOther: words }).meetOther).toBe(words);
+  });
+
+  it('keeps markup as plain text: it is shown as text, never run', () => {
+    const r = confirmSchemaV2.parse({ ...GOOD, lookingToMeet: [], meetOther: '<script>alert(1)</script> bakers' });
+    expect(r.meetOther).toBe('<script>alert(1)</script> bakers');
+  });
+
+  // Before 27 Nov "Something else" was a tick, and answers saved then (or sent by a page opened before) still hold it.
+  it('drops a "Something else" tick sent with the words, and keeps the words', () => {
+    const r = confirmSchemaV2.parse({ ...GOOD, lookingToMeet: ['meet_investors', 'meet_other'], meetOther: 'bakers in Vienna' });
+    expect(r).toMatchObject({ lookingToMeet: ['meet_investors'], meetOther: 'bakers in Vienna' });
+  });
+
+  it('a "Something else" tick with no words is no answer: refused when it is the only one, dropped beside others', () => {
+    expect(issues(confirmSchemaV2.safeParse({ ...GOOD, lookingToMeet: ['meet_other'], meetOther: '  ' }))).toEqual([MISSING]);
+    expect(confirmSchemaV2.parse({ ...GOOD, lookingToMeet: ['meet_other', 'meet_hiring'], meetOther: null }))
+      .toMatchObject({ lookingToMeet: ['meet_hiring'], meetOther: null });
+  });
+
+  it('the draft keeps the words without a tick, and drops a "Something else" tick', () => {
+    expect(draftSchemaV2.parse({ lookingToMeet: ['meet_other', 'meet_investors'], meetOther: 'bakers' }))
+      .toEqual({ lookingToMeet: ['meet_investors'], meetOther: 'bakers' });
+    expect(draftSchemaV2.parse({ meetOther: 'bakers' })).toEqual({ meetOther: 'bakers' });
+  });
+});
+
 describe('confirm: the finished answers', () => {
   it('takes a complete set', () => {
     const r = confirmSchemaV2.safeParse(GOOD);
@@ -113,7 +180,6 @@ describe('confirm: the finished answers', () => {
   });
 
   it.each([
-    ['lookingToMeet', []],
     ['hopingToFind', []],
     ['canOffer', []],
     ['selfKinds', []],
@@ -128,13 +194,13 @@ describe('confirm: the finished answers', () => {
     ];
     const r = confirmSchemaV2.safeParse({
       ...GOOD,
-      lookingToMeet: ALL_MEET, meetOther: 'bakers in Vienna',
+      lookingToMeet: ALL_MEET.filter(k => k !== 'meet_other'), meetOther: 'bakers in Vienna',
       hopingToFind: ALL_FIND, findOther: 'a sailing crew',
       canOffer: allOffers,
       selfKinds: ALL_SELF, selfOther: 'a chef',
     });
     expect(issues(r)).toEqual([]);
-    expect(r.success && r.data).toMatchObject({ lookingToMeet: ALL_MEET, hopingToFind: ALL_FIND, canOffer: allOffers, selfKinds: ALL_SELF });
+    expect(r.success && r.data).toMatchObject({ lookingToMeet: ALL_MEET.filter(k => k !== 'meet_other'), hopingToFind: ALL_FIND, canOffer: allOffers, selfKinds: ALL_SELF });
   });
 
   it('refuses 21 keys in a list, and takes 20', () => {
@@ -161,7 +227,6 @@ describe('confirm: the finished answers', () => {
   });
 
   it.each([
-    ['lookingToMeet', 'meet_other', 'meetOther'],
     ['hopingToFind', 'find_other', 'findOther'],
     ['canOffer', 'offer_other', 'offerOther'],
     ['selfKinds', 'self_other', 'selfOther'],
@@ -173,9 +238,9 @@ describe('confirm: the finished answers', () => {
     expect(withWords.success).toBe(true);
   });
 
-  it('words typed for an option that is no longer ticked are not kept', () => {
-    const r = confirmSchemaV2.parse({ ...GOOD, meetOther: 'left over', offerOther: 'also left over' });
-    expect(r.meetOther).toBeNull();
+  it('words typed for an option that is no longer ticked are not kept (Q2 to Q4)', () => {
+    const r = confirmSchemaV2.parse({ ...GOOD, findOther: 'left over', offerOther: 'also left over' });
+    expect(r.findOther).toBeNull();
     expect(r.offerOther).toBeNull();
   });
 

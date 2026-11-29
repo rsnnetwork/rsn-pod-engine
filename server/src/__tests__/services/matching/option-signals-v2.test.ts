@@ -246,15 +246,23 @@ describe('offers carry words, not stop words', () => {
 });
 
 describe('free text is appended and read by the place and years parser', () => {
-  it('meet: their words follow the ticked kinds', () => {
-    const text = wantTextV2(['meet_investors', 'meet_other'], 'bakers in Germany');
-    expect(text).toContain(MEET_V2_SIGNALS.meet_investors.wantText);
-    expect(text).toContain('bakers in Germany');
+  // 27 Nov 2026 (Stefan): Q1's own words come first and drive matching, with or without a tick.
+  it('meet: their words come first, then the ticked kinds', () => {
+    const text = wantTextV2(['meet_investors'], 'bakers in Germany');
+    expect(text).toBe(`bakers in Germany; ${MEET_V2_SIGNALS.meet_investors.wantText}`);
     expect(extractConstraints([text]).location).toEqual(['germany']);
   });
 
-  it('meet: "in my own words" without its text adds nothing', () => {
+  it('meet: words alone, with no tick at all, are the whole want, uncut', () => {
+    const words = `founders of oat milk brands ${'x'.repeat(470)}`;
+    expect(wantTextV2([], words)).toBe(words);
+    expect(wantTextV2([], '  potters in Porto  ')).toBe('potters in Porto');
+  });
+
+  it('meet: an old "Something else" tick adds nothing of its own, and no words and no ticks is nothing', () => {
     expect(wantTextV2(['meet_other'], null)).toBe('');
+    expect(wantTextV2(['meet_other'], 'bakers')).toBe('bakers');
+    expect(wantTextV2([], '   ')).toBe('');
   });
 
   it('find: their own words and the specific line are both read', () => {
