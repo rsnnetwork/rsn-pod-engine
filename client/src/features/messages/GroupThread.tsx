@@ -17,11 +17,15 @@ import { useToastStore } from '@/stores/toastStore';
 import { TEXT_BUTTON } from './buttons';
 import { BUBBLE_LINK, bubbleLook } from './bubble-look';
 import ReplyQuote from './ReplyQuote';
-import ReplyStrip, { ReplyButton } from './ReplyStrip';
+import ReplyStrip from './ReplyStrip';
 import type { ReplyTarget } from './reply-text';
 import GroupMembersSheet from './GroupMembersSheet';
 import ReportUserModal, { type ReportSubject } from '@/components/ReportUserModal';
 import { MessageMoreButton } from './thread/ThreadSafety';
+import {
+  ACTION_BUTTON, BUBBLE_COLUMN, MessageActionBar, MessageActionSheet, PRESS_TARGET, ReplyActionButton,
+  copyMessageText, messageSheetTitle, useMessageLongPress,
+} from './thread/MessageActions';
 import { dayHeaderLabel, sameLocalDay, timeOnly } from './message-time';
 import { groupKeys, isGroupId, useGroup, useGroupMessages, useMarkGroupRead, useSendGroupMessage } from './useGroups';
 import {
@@ -70,6 +74,11 @@ export default function GroupThread({ groupId }: { groupId: string }) {
     setReplyTarget({ id: m.id, senderName: m.senderName, content: m.content, mine });
     composerBox.current?.focus();
   }, []);
+  // A long press on a message opens its actions on a touch screen (29 Nov 2026): Reply, Copy text, and Report message on
+  // someone else's. One set of handlers on the list.
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
+  const longPress = useMessageLongPress(setActionsFor);
+  const addToast = useToastStore((s) => s.addToast);
 
   const messages = useMemo(() => threadInOrder(thread.data?.pages ?? []), [thread.data]);
   const newestOther = newestFromOthers(messages, myUserId);
@@ -177,7 +186,8 @@ export default function GroupThread({ groupId }: { groupId: string }) {
           const el = e.currentTarget;
           nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
         }}
-        className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4"
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-2 min-[721px]:px-4 min-[721px]:py-3"
+        {...longPress}
       >
         {thread.hasNextPage && (
           <button
@@ -203,6 +213,22 @@ export default function GroupThread({ groupId }: { groupId: string }) {
         subject={reporting ? { kind: 'group_message', id: reporting.m.id, excerpt: reporting.m.content } satisfies ReportSubject : null}
       />
       </div>
+      {(() => {
+        const m = actionsFor ? messages.find((x) => x.id === actionsFor) : undefined;
+        if (!m) return null;
+        const mine = m.fromUserId === myUserId;
+        return (
+          <MessageActionSheet
+            open
+            onClose={() => setActionsFor(null)}
+            title={messageSheetTitle(mine, m.senderName)}
+            excerpt={m.content}
+            onReply={() => replyTo(m, mine)}
+            onCopy={() => copyMessageText(m.content, addToast)}
+            onReport={mine ? undefined : () => setReporting({ m })}
+          />
+        );
+      })()}
       <GroupComposer groupId={groupId} replyTarget={replyTarget} onReplyDone={() => setReplyTarget(null)} boxRef={composerBox} />
       <GroupMembersSheet open={membersOpen} onClose={() => setMembersOpen(false)} group={group} myUserId={myUserId ?? ''} />
     </div>
@@ -211,7 +237,7 @@ export default function GroupThread({ groupId }: { groupId: string }) {
 
 function ThreadHeader({ group, onMembers }: { group: DmGroupDetail; onMembers: () => void }) {
   return (
-    <div className="flex items-center gap-2 border-b border-gray-200 px-3 py-2 sm:px-4">
+    <div className="flex items-center gap-2 border-b border-gray-200 px-2 py-1 min-[721px]:px-4 min-[721px]:py-2">
       <Link to="/messages" className={BACK} aria-label="Back to inbox">
         <ArrowLeft className="h-4 w-4 text-gray-500" />
       </Link>
@@ -289,7 +315,7 @@ function MessageList({ messages, myUserId, onReply, onReport }: {
             <Avatar src={first.senderAvatarUrl} name={first.senderName} size="sm" />
           </PersonLink>
         )}
-        <div className={cn('flex min-w-0 max-w-[75%] flex-col sm:max-w-[60%]', mine ? 'items-end' : 'items-start')}>
+        <div className={cn('flex min-w-0 flex-col', BUBBLE_COLUMN, mine ? 'items-end' : 'items-start')}>
           {!mine && (
             // The padding, taken back by the margin, makes the name a 44px target without moving the bubble.
             <PersonLink
@@ -303,9 +329,12 @@ function MessageList({ messages, myUserId, onReply, onReport }: {
             </PersonLink>
           )}
           {cluster.messages.map((m, i) => (
+            // The bubble, with Reply and "⋯" beside it where there is a mouse, and the press target of a touch screen's
+            // long press (data-press-id), 29 Nov 2026.
             <div
               key={m.id}
-              className={cn('group/bubble flex max-w-full items-center gap-1', mine ? 'flex-row-reverse' : 'flex-row', i > 0 && 'mt-0.5')}
+              data-press-id={m.id}
+              className={cn('group/bubble relative flex max-w-full', PRESS_TARGET, i > 0 && 'mt-0.5')}
             >
               <div
                 data-message-id={m.id}
@@ -319,8 +348,10 @@ function MessageList({ messages, myUserId, onReply, onReport }: {
                 {m.replyTo && <ReplyQuote quote={m.replyTo} loaded={loadedIds.has(m.replyTo.id)} mine={mine} />}
                 <Linkify text={m.content} className={BUBBLE_LINK} />
               </div>
-              <ReplyButton onReply={() => onReply(m, mine)} />
-              {!mine && <MessageMoreButton onReport={() => onReport(m)} />}
+              <MessageActionBar mine={mine}>
+                <ReplyActionButton onReply={() => onReply(m, mine)} />
+                {!mine && <MessageMoreButton triggerClassName={ACTION_BUTTON} menuAlign="right" onReport={() => onReport(m)} />}
+              </MessageActionBar>
             </div>
           ))}
           <p className="mt-1 px-1 text-[11px] text-gray-400">{timeOnly(new Date(last.createdAt))}</p>
@@ -369,8 +400,8 @@ function GroupComposer({ groupId, replyTarget, onReplyDone, boxRef }: {
     <form
       onSubmit={submit}
       noValidate
-      className="border-t border-gray-200 px-3 pt-2"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.5rem)' }}
+      // The safe area is kept only where no bottom bar sits under the box (from 721px); on a phone the bar holds it.
+      className="border-t border-gray-200 px-3 pt-2 pb-2 min-[721px]:pb-[max(env(safe-area-inset-bottom),0.5rem)]"
     >
       <div className="relative">
         <EmojiPicker

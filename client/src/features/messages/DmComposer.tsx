@@ -182,8 +182,8 @@ export default function DmComposer({
   const recording = recorder.state !== 'idle';
   return (
     <div
-      className="relative px-3 py-2 border-t border-gray-200"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.5rem)' }}
+      // The safe area is kept only where no bottom bar sits under the box (from 721px); on a phone the bar holds it.
+      className="relative border-t border-gray-200 px-3 pt-2 pb-2 min-[721px]:pb-[max(env(safe-area-inset-bottom),0.5rem)]"
     >
       {/* One picker for every message box (30 Oct 2026, L9): it stays open for several emojis, each put where the caret
           is, until Escape, a tap outside, the smile button, Done or Send. */}

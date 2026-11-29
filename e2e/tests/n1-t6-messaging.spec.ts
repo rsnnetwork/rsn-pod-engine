@@ -129,8 +129,24 @@ async function shot(page: Page, name: string) {
 /** The first message on the page with these words (a reply quoting it comes later). */
 const bubble = (page: Page, text: string) => page.locator('[data-message-id]').filter({ hasText: text }).first();
 
-/** Shows a message's Reply (on hover where there is a mouse) and presses it. */
+/**
+ * Shows a message's Reply and presses it: on hover where there is a mouse; on a touch screen (E2E_DEVICE), which has no
+ * buttons beside a bubble since 29 Nov 2026, by holding the message and choosing Reply in its sheet.
+ */
 async function pressReply(page: Page, text: string) {
+  if (await page.evaluate(() => matchMedia('(hover: none)').matches)) {
+    const held = bubble(page, text).locator('[data-press-id]');
+    await held.scrollIntoViewIfNeeded();
+    await held.evaluate(async (el) => {
+      const r = el.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: r.left + 20, clientY: r.top + r.height / 2 };
+      el.dispatchEvent(new PointerEvent('pointerdown', at));
+      await new Promise((done) => setTimeout(done, 600));
+      el.dispatchEvent(new PointerEvent('pointerup', at));
+    });
+    await page.getByRole('dialog').getByRole('button', { name: 'Reply' }).click();
+    return;
+  }
   await bubble(page, text).hover().catch(() => {});
   await bubble(page, text).getByTestId('reply-button').click({ force: true });
 }
@@ -288,7 +304,9 @@ test('3. the name and the picture open the profile', async () => {
   test.setTimeout(90_000);
   const page = await openIn(await contextFor(b2), 'B2/names', `/messages/${b2ConversationId}`);
   await expect(bubble(page, FIRST)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText('View profile ›')).toBeVisible();
+  // The words show from 721px; on a phone the header is one compact line (29 Nov 2026) and the name is the link.
+  if (await page.evaluate(() => window.innerWidth >= 721)) await expect(page.getByText('View profile ›')).toBeVisible();
+  else await expect(page.getByText('View profile ›')).toBeHidden();
   await page.getByTestId('thread-partner-name').click();
   await expect(page).toHaveURL(new RegExp(`/people/${a.id}\\?from=Messages$`), { timeout: 15_000 });
   await page.goBack();

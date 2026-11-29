@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, SmilePlus, Trash2, MessageSquare, CalendarClock, ShieldAlert, Video, Phone, Ban } from 'lucide-react';
+import { ArrowLeft, Trash2, MessageSquare, CalendarClock, ShieldAlert, Video, Phone, Ban } from 'lucide-react';
 import MeetingScheduler, { type SchedulerHandle } from './MeetingScheduler';
 import ThreadMeetingBanner from './ThreadMeetingBanner';
 import { messageCallAction } from './thread-call-rules';
@@ -31,7 +31,6 @@ import { GROUPS_FAILED, TRY_AGAIN, isRateLimited, mergeInbox } from './group-cha
 import { dayHeaderLabel, formatRelative, sameLocalDay, timeOnly } from './message-time';
 import { BUBBLE_LINK, bubbleLook, clusterMessages } from './bubble-look';
 import ReplyQuote from './ReplyQuote';
-import { ReplyButton } from './ReplyStrip';
 import { replyContentOf, type ReplyTarget } from './reply-text';
 import Avatar from '@/components/ui/Avatar';
 import PersonLink from '@/components/people/PersonLink';
@@ -53,6 +52,11 @@ import VoiceNotePlayer from './voice/VoiceNotePlayer';
 import { dropDraftsTo, moveNewMessageDrafts, threadKeyOf } from './voice/composer-drafts';
 import { VOICE_COPY, knownDurationMs } from './voice/voice-note';
 import { BlockedThreadBanner, MENU_ITEM, MessageMoreButton, ThreadMoreMenu } from './thread/ThreadSafety';
+import { DM_REACTIONS, emojiForType } from './thread/dm-reactions';
+import {
+  ACTION_BUTTON, BUBBLE_COLUMN, MessageActionBar, MessageActionSheet, PRESS_TARGET, ReactButton, ReactionPicker, ReplyActionButton,
+  copyMessageText, messageSheetTitle, useMessageLongPress,
+} from './thread/MessageActions';
 import PostCallFeedback from './thread/PostCallFeedback';
 
 interface ConversationSummary {
@@ -72,22 +76,6 @@ interface ConversationSummary {
   unreadCount: number;
   /** T2 (1 Nov 2026): their account was removed, suspended or banned. The thread stays; they read "Former member". */
   otherIsFormerMember?: boolean;
-}
-
-// Phase E — client-side reaction palette. Server stores type strings so the
-// client controls the unicode glyph. Same set as the in-event ChatPanel uses
-// for its message reactions, plus laugh/fire/wow which Slack-class chats expect.
-const DM_REACTIONS: ReadonlyArray<{ type: string; emoji: string; label: string }> = [
-  { type: 'heart', emoji: '❤️', label: 'Love' },
-  { type: 'clap', emoji: '👏', label: 'Clap' },
-  { type: 'thumbs_up', emoji: '👍', label: 'Thumbs up' },
-  { type: 'laugh', emoji: '😂', label: 'Laugh' },
-  { type: 'fire', emoji: '🔥', label: 'Fire' },
-  { type: 'wow', emoji: '😮', label: 'Wow' },
-];
-
-function emojiForType(type: string): string {
-  return DM_REACTIONS.find(r => r.type === type)?.emoji || type;
 }
 
 export default function MessagesPage() {
@@ -154,8 +142,12 @@ export default function MessagesPage() {
     window.addEventListener('resize', compute);
     return () => { ro.disconnect(); window.removeEventListener('resize', compute); };
   }, [myUserId]);
-  // Phase E — which message the reaction picker is currently anchored to.
-  const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
+  // Phase E — which message the reaction picker is currently anchored to, and whether it opens below it (the message is
+  // at the top of the list, which clips anything above). A screen that can hover only; a touch screen has the sheet.
+  const [reactionPicker, setReactionPicker] = useState<{ id: string; below: boolean } | null>(null);
+  // The message a long press opened the action sheet for (a touch screen, 29 Nov 2026).
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
+  const longPress = useMessageLongPress(setActionsFor);
   const threadEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -166,7 +158,7 @@ export default function MessagesPage() {
     const socket = getSocket();
     if (!socket) return;
     socket.emit(alreadyMine ? 'dm:unreact' : 'dm:react', { messageId, emoji: type });
-    setReactionPickerFor(null);
+    setReactionPicker(null);
   };
 
   // Inbox: list of conversations sorted by recent activity.
@@ -433,6 +425,9 @@ export default function MessagesPage() {
     setSchedulerOpen(false);
     setConfirmRequest(null);
     setRescheduling(false);
+    // A message's picker or sheet belongs to the conversation it was opened in (29 Nov 2026).
+    setReactionPicker(null);
+    setActionsFor(null);
   }, [activeId]);
 
   // Reschedule on a meeting's page opens this chat with ?schedule=1: open the
@@ -677,8 +672,8 @@ export default function MessagesPage() {
         </div>
       </div>
 
-      {/* Thread view (right) */}
-      <div className={`flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden ${threadShown ? 'flex' : 'hidden lg:flex'} flex-col`}>
+      {/* Thread view (right). On a phone (below 721px) it runs edge to edge: no card border or rounding (29 Nov 2026). */}
+      <div className={`flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden max-[720px]:rounded-none max-[720px]:border-0 ${threadShown ? 'flex' : 'hidden lg:flex'} flex-col`}>
         {groupId ? (
           <GroupThread key={groupId} groupId={groupId} />
         ) : !headerContext ? (
@@ -708,8 +703,9 @@ export default function MessagesPage() {
           )
         ) : (
           <>
-            {/* Thread header */}
-            <div className="px-4 py-3 border-b border-gray-200 flex items-center gap-3">
+            {/* Thread header. On a phone one compact line (29 Nov 2026): back, the picture, the name with Online or Away
+                and the headline beside it, and More; no bio. The picture and the name open the profile. */}
+            <div className="flex items-center gap-2 border-b border-gray-200 px-2 py-1 min-[721px]:gap-3 min-[721px]:px-4 min-[721px]:py-3">
               <button
                 onClick={() => navigate('/messages')}
                 className="lg:hidden -ml-2 flex h-11 w-11 items-center justify-center rounded-lg hover:bg-gray-100"
@@ -728,7 +724,7 @@ export default function MessagesPage() {
                 userId={headerContext.otherUserId}
                 from="Messages"
                 former={otherIsFormer}
-                className="group/person flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:opacity-80"
+                className="group/person flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:opacity-80 min-[721px]:gap-3"
                 title={`View ${headerContext.otherDisplayName || 'their'} profile`}
               >
                 <Avatar src={headerContext.otherAvatarUrl || undefined} name={headerContext.otherDisplayName || 'User'} size="sm" />
@@ -738,28 +734,35 @@ export default function MessagesPage() {
                     {headerContext.otherDisplayName || 'User'}
                   </span>
                   {!otherIsFormer && (
-                    <span className="shrink-0 text-[11px] font-medium text-gray-500">View profile ›</span>
+                    <span className="shrink-0 text-[11px] font-medium text-gray-500 max-[720px]:hidden">View profile ›</span>
                   )}
                 </span>
                 {/* Presence (8 Sep 2026; 11 Nov 2026, RSN 07): Online, Away or Offline, and nothing at all until it
-                    is known, so a thread that is still loading never reads as "Offline". */}
-                {activeConv && !readOnly && presenceShown && (
-                  <span
-                    className="flex items-center gap-1 text-[11px]"
-                    data-testid="partner-presence"
-                    data-state={partnerPresence ?? undefined}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${presenceShown.dot}`} aria-hidden="true" />
-                    <span className={presenceShown.text}>{presenceShown.label}</span>
-                  </span>
-                )}
-                {(headerContext.otherJobTitle || headerContext.otherCompany) && (
-                  <p className="truncate text-xs text-gray-500">
-                    {[headerContext.otherJobTitle, headerContext.otherCompany].filter(Boolean).join(' · ')}
-                  </p>
-                )}
+                    is known, so a thread that is still loading never reads as "Offline". On a phone it shares one line
+                    with the headline; from 721px each has its own line, as before. */}
+                {(() => {
+                  const presence = activeConv && !readOnly && presenceShown ? presenceShown : null;
+                  const headline = [headerContext.otherJobTitle, headerContext.otherCompany].filter(Boolean).join(' · ');
+                  if (!presence && !headline) return null;
+                  return (
+                    <span className="flex min-w-0 items-center gap-1.5 min-[721px]:block">
+                      {presence && (
+                        <span
+                          className="flex shrink-0 items-center gap-1 text-[11px]"
+                          data-testid="partner-presence"
+                          data-state={partnerPresence ?? undefined}
+                        >
+                          <span className={`h-2 w-2 rounded-full ${presence.dot}`} aria-hidden="true" />
+                          <span className={presence.text}>{presence.label}</span>
+                        </span>
+                      )}
+                      {presence && headline && <span className="text-[11px] text-gray-300 min-[721px]:hidden" aria-hidden="true">·</span>}
+                      {headline && <span className="block min-w-0 truncate text-xs text-gray-500">{headline}</span>}
+                    </span>
+                  );
+                })()}
                 {headerContext.otherBio && (
-                  <p className="mt-0.5 line-clamp-1 sm:line-clamp-2 text-xs text-gray-400">{headerContext.otherBio}</p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-400 max-[720px]:hidden">{headerContext.otherBio}</p>
                 )}
                 {otherIsFormer && <p className="text-xs text-gray-500" data-testid="former-member-header">No longer a member of REASON</p>}
                 </span>
@@ -931,7 +934,8 @@ export default function MessagesPage() {
             {/* Messages — clustered by sender + day. In compose-new mode there's
                 no conversation yet, so we render the empty-state and let the
                 composer below handle the first send. */}
-            <div className="flex-1 overflow-y-auto px-4 py-3">
+            {/* A long press on a message opens its actions on a touch screen: one set of handlers for the list. */}
+            <div className="flex-1 overflow-y-auto px-3 py-2 min-[721px]:px-4 min-[721px]:py-3" {...longPress}>
               {isComposeMode ? (
                 <div className="text-center py-8 text-sm text-gray-500">No messages yet — say hi!</div>
               ) : messagesData === undefined ? (
@@ -1015,133 +1019,148 @@ export default function MessagesPage() {
                             />
                           </PersonLink>
                         )}
-                        <div className={`flex flex-col max-w-[75%] sm:max-w-[60%] ${fromMe ? 'items-end' : 'items-start'}`}>
+                        <div className={`flex min-w-0 flex-col ${BUBBLE_COLUMN} ${fromMe ? 'items-end' : 'items-start'}`}>
                           {cluster.messages.map((m, idx) => {
                             const isLast = idx === cluster.messages.length - 1;
                             const reactions = m.reactions || {};
                             const reactionEntries = Object.entries(reactions).filter(([, ids]) => ids.length > 0);
                             const hasReactions = reactionEntries.length > 0;
-                            const pickerOpen = reactionPickerFor === m.id;
+                            const pickerOpen = reactionPicker?.id === m.id;
+                            const myReactions = DM_REACTIONS.filter(({ type }) => !!myUserId && (reactions[type] || []).includes(myUserId)).map(({ type }) => type);
                             return (
                               <div
                                 key={m.id}
                                 data-message-id={m.id}
-                                className={`group/bubble relative flex ${fromMe ? 'flex-row-reverse' : 'flex-row'} items-center gap-1 ${idx > 0 ? 'mt-0.5' : ''} ${hasReactions ? 'mb-3' : ''}`}
+                                className={`flex max-w-full flex-col ${fromMe ? 'items-end' : 'items-start'} ${idx > 0 ? 'mt-0.5' : ''}`}
                               >
-                                <div
-                                  data-testid={fromMe ? 'bubble-own' : 'bubble-theirs'}
-                                  className={`text-sm break-words whitespace-pre-wrap rounded-2xl ${bubbleLook(fromMe)} ${
-                                    isLast ? (fromMe ? 'rounded-br-sm' : 'rounded-bl-sm') : ''
-                                  } ${m.attachmentUrl ? 'overflow-hidden' : 'px-3.5 py-2'}`}
-                                >
-                                  {/* The message it answers (30 Oct 2026, L7). */}
-                                  {m.replyTo && (
-                                    <div className={m.attachmentUrl ? 'px-2 pt-2' : ''}>
-                                      <ReplyQuote quote={m.replyTo} loaded={loadedIds.has(m.replyTo.id)} mine={fromMe} />
-                                    </div>
-                                  )}
-                                  {/* Feature 19 (13 May spec) — render the
-                                      image inside the bubble. The bubble's
-                                      padding is dropped when an image is
-                                      present so the image goes edge-to-edge;
-                                      a caption (if any) re-applies padding. */}
-                                  {m.attachmentUrl && m.attachmentType === 'image' && (
-                                    <a href={m.attachmentUrl} target="_blank" rel="noopener noreferrer" className="block">
-                                      <img
-                                        src={m.attachmentUrl}
-                                        alt={m.content || 'Image attachment'}
-                                        width={m.attachmentMeta?.width || undefined}
-                                        height={m.attachmentMeta?.height || undefined}
-                                        loading="lazy"
-                                        className="max-w-[280px] sm:max-w-[320px] max-h-[400px] w-auto h-auto object-contain block"
-                                      />
-                                    </a>
-                                  )}
-                                  {/* A voice note (Feature 20; 11 Nov 2026, RSN 06): its length, the time played and a
-                                      progress bar, held at its real length; your own says Sent. */}
-                                  {m.attachmentUrl && m.attachmentType === 'audio' && (
-                                    <div className="min-w-[220px] max-w-[280px] px-3 py-2">
-                                      <VoiceNotePlayer
-                                        src={m.attachmentUrl}
-                                        tone={fromMe ? 'own' : 'theirs'}
-                                        testId={`dm-audio-message-${m.id}`}
-                                        status={fromMe ? VOICE_COPY.sent : undefined}
-                                        durationMs={knownDurationMs(m.attachmentMeta)}
-                                      />
-                                    </div>
-                                  )}
-                                  {m.content && (
-                                    // 4 Sep 2026: a pasted www. or https:// address is a real link
-                                    // here too, the same Linkify the wall and live chat use. 30 Oct 2026
-                                    // (L9): a link in either bubble is the bubble's own colour, underlined
-                                    // (BUBBLE_LINK), never the brand red.
-                                    <div className={m.attachmentUrl ? 'px-3.5 py-2' : ''}>
-                                      <Linkify text={localizeMeetingText(m.content)} className={BUBBLE_LINK} />
-                                    </div>
-                                  )}
-                                  {/* Scheduled meeting → Join the room; an instant call that's
-                                      over → Call again/back (Ali, 8 Sep 2026). */}
-                                  {(() => {
-                                    const act = meetingActionForMessage(m.content);
-                                    if (!act || !activeId) return null;
-                                    const Icon = act.kind === 'audio' ? Phone : Video;
-                                    // A scheduled meeting still in play → Join; once its window has
-                                    // ended → Call now; an instant-call line → Call again/back.
-                                    // A CALL action needs what ringing needs: a video call canCall, an
-                                    // audio one calls unlocked (first meeting happened). Nothing at all
-                                    // with a former member (final fix wave C1, thread-call-rules.ts).
-                                    const scheduledLive = act.scheduled && !confirmedMeetingOver;
-                                    const action = messageCallAction({
-                                      scheduled: act.scheduled, scheduledLive, kind: act.kind, canCall, callsUnlocked, former: readOnly,
-                                    });
-                                    if (!action) return null;
-                                    const label = scheduledLive
-                                      ? 'Join meeting'
-                                      : act.scheduled
-                                        ? 'Call now'
-                                        : (fromMe ? 'Call again' : 'Call back');
-                                    const onClick = scheduledLive
-                                      ? () => navigate(`/meet/${activeId}?kind=${act.kind}&scheduled=1`)
-                                      : () => startCall(act.kind);
-                                    return (
-                                      <div className={m.attachmentUrl ? 'px-3.5 pb-2' : 'mt-1.5'}>
-                                        <button
-                                          type="button"
-                                          onClick={onClick}
-                                          disabled={!act.scheduled && calling}
-                                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                                        >
-                                          <Icon className="h-3.5 w-3.5" /> {label}
-                                        </button>
+                                {/* The bubble, with its actions beside it where there is a mouse (MessageActionBar), and
+                                    the press target of a touch screen's long press (data-press-id), 29 Nov 2026. */}
+                                <div data-press-id={m.id} className={`group/bubble relative flex max-w-full ${PRESS_TARGET}`}>
+                                  <div
+                                    data-testid={fromMe ? 'bubble-own' : 'bubble-theirs'}
+                                    className={`min-w-0 max-w-full text-sm whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl ${bubbleLook(fromMe)} ${
+                                      isLast ? (fromMe ? 'rounded-br-sm' : 'rounded-bl-sm') : ''
+                                    } ${m.attachmentUrl ? 'overflow-hidden' : 'px-3.5 py-2'}`}
+                                  >
+                                    {/* The message it answers (30 Oct 2026, L7). */}
+                                    {m.replyTo && (
+                                      <div className={m.attachmentUrl ? 'px-2 pt-2' : ''}>
+                                        <ReplyQuote quote={m.replyTo} loaded={loadedIds.has(m.replyTo.id)} mine={fromMe} />
                                       </div>
-                                    );
-                                  })()}
+                                    )}
+                                    {/* Feature 19 (13 May spec) — render the
+                                        image inside the bubble. The bubble's
+                                        padding is dropped when an image is
+                                        present so the image goes edge-to-edge;
+                                        a caption (if any) re-applies padding. */}
+                                    {m.attachmentUrl && m.attachmentType === 'image' && (
+                                      <a href={m.attachmentUrl} target="_blank" rel="noopener noreferrer" className="block">
+                                        <img
+                                          src={m.attachmentUrl}
+                                          alt={m.content || 'Image attachment'}
+                                          width={m.attachmentMeta?.width || undefined}
+                                          height={m.attachmentMeta?.height || undefined}
+                                          loading="lazy"
+                                          className="max-w-[min(280px,100%)] sm:max-w-[min(320px,100%)] max-h-[400px] w-auto h-auto object-contain block"
+                                        />
+                                      </a>
+                                    )}
+                                    {/* A voice note (Feature 20; 11 Nov 2026, RSN 06): its length, the time played and a
+                                        progress bar, held at its real length; your own says Sent. */}
+                                    {m.attachmentUrl && m.attachmentType === 'audio' && (
+                                      <div className="min-w-[220px] max-w-[280px] px-3 py-2">
+                                        <VoiceNotePlayer
+                                          src={m.attachmentUrl}
+                                          tone={fromMe ? 'own' : 'theirs'}
+                                          testId={`dm-audio-message-${m.id}`}
+                                          status={fromMe ? VOICE_COPY.sent : undefined}
+                                          durationMs={knownDurationMs(m.attachmentMeta)}
+                                        />
+                                      </div>
+                                    )}
+                                    {m.content && (
+                                      // 4 Sep 2026: a pasted www. or https:// address is a real link
+                                      // here too, the same Linkify the wall and live chat use. 30 Oct 2026
+                                      // (L9): a link in either bubble is the bubble's own colour, underlined
+                                      // (BUBBLE_LINK), never the brand red.
+                                      <div className={m.attachmentUrl ? 'px-3.5 py-2' : ''}>
+                                        <Linkify text={localizeMeetingText(m.content)} className={BUBBLE_LINK} />
+                                      </div>
+                                    )}
+                                    {/* Scheduled meeting → Join the room; an instant call that's
+                                        over → Call again/back (Ali, 8 Sep 2026). */}
+                                    {(() => {
+                                      const act = meetingActionForMessage(m.content);
+                                      if (!act || !activeId) return null;
+                                      const Icon = act.kind === 'audio' ? Phone : Video;
+                                      // A scheduled meeting still in play → Join; once its window has
+                                      // ended → Call now; an instant-call line → Call again/back.
+                                      // A CALL action needs what ringing needs: a video call canCall, an
+                                      // audio one calls unlocked (first meeting happened). Nothing at all
+                                      // with a former member (final fix wave C1, thread-call-rules.ts).
+                                      const scheduledLive = act.scheduled && !confirmedMeetingOver;
+                                      const action = messageCallAction({
+                                        scheduled: act.scheduled, scheduledLive, kind: act.kind, canCall, callsUnlocked, former: readOnly,
+                                      });
+                                      if (!action) return null;
+                                      const label = scheduledLive
+                                        ? 'Join meeting'
+                                        : act.scheduled
+                                          ? 'Call now'
+                                          : (fromMe ? 'Call again' : 'Call back');
+                                      const onClick = scheduledLive
+                                        ? () => navigate(`/meet/${activeId}?kind=${act.kind}&scheduled=1`)
+                                        : () => startCall(act.kind);
+                                      return (
+                                        <div className={m.attachmentUrl ? 'px-3.5 pb-2' : 'mt-1.5'}>
+                                          <button
+                                            type="button"
+                                            onClick={onClick}
+                                            disabled={!act.scheduled && calling}
+                                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                          >
+                                            <Icon className="h-3.5 w-3.5" /> {label}
+                                          </button>
+                                        </div>
+                                      );
+                                    })()}
+                                  </div>
+                                  {/* Phase E reaction, Reply (30 Oct 2026, L7) and Report message (11 Nov 2026, item 16), together
+                                      beside the bubble on hover or keyboard focus (29 Nov 2026). A read-only thread (a former
+                                      member, or someone I blocked) takes no reaction and no reply; Report stays on theirs. */}
+                                  {(!readOnly || !fromMe) && (
+                                    <MessageActionBar mine={fromMe} active={pickerOpen}>
+                                      {!readOnly && (
+                                        <ReactButton
+                                          open={pickerOpen}
+                                          onToggle={(below) => setReactionPicker((prev) => (prev?.id === m.id ? null : { id: m.id, below }))}
+                                        />
+                                      )}
+                                      {!readOnly && <ReplyActionButton onReply={() => replyTo(m, fromMe)} />}
+                                      {!fromMe && (
+                                        <MessageMoreButton
+                                          triggerClassName={ACTION_BUTTON}
+                                          menuAlign="right"
+                                          onReport={() => setReporting({ subject: { kind: 'dm_message', id: m.id, excerpt: replyContentOf(m) } })}
+                                        />
+                                      )}
+                                    </MessageActionBar>
+                                  )}
+                                  {/* Reaction picker (6 emojis): above the bubble, or below it at the top of the list */}
+                                  {pickerOpen && !readOnly && (
+                                    <ReactionPicker
+                                      mine={fromMe}
+                                      below={reactionPicker.below}
+                                      chosen={myReactions}
+                                      onPick={(type, already) => toggleReaction(m.id, type, already)}
+                                      onClose={() => setReactionPicker(null)}
+                                    />
+                                  )}
                                 </div>
-                                {/* Phase E — reaction trigger.
-                                    Mobile: always at low opacity. Desktop: hover-revealed. A read-only thread (a former
-                                    member, or someone I blocked) takes no reaction and no reply (11 Nov 2026). */}
-                                {!readOnly && (
-                                <button
-                                  type="button"
-                                  onClick={() => setReactionPickerFor(prev => prev === m.id ? null : m.id)}
-                                  className="relative opacity-50 sm:opacity-0 sm:group-hover/bubble:opacity-100 hover:!opacity-100 active:!opacity-100 transition-opacity p-1 rounded-full bg-white border border-gray-200 shadow-sm text-gray-500 hover:text-gray-700 after:absolute after:-inset-2.5 after:content-['']"
-                                  aria-label="Add reaction"
-                                  title="Add reaction"
-                                >
-                                  <SmilePlus className="h-3.5 w-3.5" />
-                                </button>
-                                )}
-                                {/* Reply (30 Oct 2026, L7), beside the reaction trigger and shown the same way. */}
-                                {!readOnly && <ReplyButton onReply={() => replyTo(m, fromMe)} />}
-                                {/* Report message (11 Nov 2026, item 16): on the other person's messages, without leaving. */}
-                                {!fromMe && (
-                                  <MessageMoreButton
-                                    onReport={() => setReporting({ subject: { kind: 'dm_message', id: m.id, excerpt: replyContentOf(m) } })}
-                                  />
-                                )}
-                                {/* Reaction pills — under the bubble, slightly indented onto it */}
+                                {/* Reaction pills: under the bubble and slightly onto it, in the flow and wrapping, so however
+                                    many there are they never cover the next message (29 Nov 2026). */}
                                 {hasReactions && (
-                                  <div className={`absolute -bottom-3 ${fromMe ? 'right-2' : 'left-2'} flex gap-1`}>
+                                  <div data-testid="reaction-pills" className={`relative z-[1] -mt-2 flex max-w-full flex-wrap gap-1 px-2 ${fromMe ? 'justify-end' : 'justify-start'}`}>
                                     {reactionEntries.map(([type, userIds]) => {
                                       const mine = !!myUserId && userIds.includes(myUserId);
                                       return (
@@ -1159,30 +1178,6 @@ export default function MessagesPage() {
                                         >
                                           <span>{emojiForType(type)}</span>
                                           <span className="font-semibold">{userIds.length}</span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                                {/* Reaction picker (6 emojis) — anchored above the bubble */}
-                                {pickerOpen && !readOnly && (
-                                  <div
-                                    className={`absolute bottom-full mb-1 ${fromMe ? 'right-0' : 'left-0'} flex items-center gap-1 bg-white border border-gray-200 rounded-full shadow-lg px-1.5 py-1 z-10`}
-                                    role="dialog"
-                                    aria-label="Reaction picker"
-                                  >
-                                    {DM_REACTIONS.map(({ type, emoji, label }) => {
-                                      const mine = !!myUserId && (reactions[type] || []).includes(myUserId);
-                                      return (
-                                        <button
-                                          key={type}
-                                          type="button"
-                                          onClick={() => { if (!readOnly) toggleReaction(m.id, type, mine); }}
-                                          disabled={readOnly}
-                                          title={label}
-                                          className={`text-base hover:scale-125 active:scale-110 transition-transform p-1 rounded-full ${mine ? 'bg-rsn-red/10' : ''}`}
-                                        >
-                                          {emoji}
                                         </button>
                                       );
                                     })}
@@ -1208,14 +1203,34 @@ export default function MessagesPage() {
               <div ref={threadEndRef} />
             </div>
 
+            {/* A touch screen's actions for the message held (29 Nov 2026): the reactions, Reply, Copy text and, on
+                theirs, Report message. Over the thread, portalled to <body>. */}
+            {(() => {
+              const m = actionsFor ? messagesData?.find((x) => x.id === actionsFor && x.kind !== 'system') : undefined;
+              if (!m) return null;
+              const fromMe = m.fromUserId === myUserId;
+              const mine = DM_REACTIONS.filter(({ type }) => (m.reactions?.[type] || []).includes(myUserId)).map(({ type }) => type);
+              return (
+                <MessageActionSheet
+                  open
+                  onClose={() => setActionsFor(null)}
+                  title={messageSheetTitle(fromMe, headerContext.otherDisplayName)}
+                  excerpt={replyContentOf(m)}
+                  reactions={readOnly ? undefined : { mine, onPick: (type, already) => toggleReaction(m.id, type, already) }}
+                  onReply={readOnly ? undefined : () => replyTo(m, fromMe)}
+                  onCopy={m.content ? () => copyMessageText(localizeMeetingText(m.content ?? ''), addToast) : undefined}
+                  onReport={fromMe ? undefined : () => setReporting({ subject: { kind: 'dm_message', id: m.id, excerpt: replyContentOf(m) } })}
+                />
+              );
+            })()}
+
             {/* The message box (DmComposer, 11 Nov 2026, Shirley Palmer's RSN 01): one per conversation, keyed by it,
                 so nothing unsent in one conversation (typed text, a voice note, a picture) is ever shown in, or sent
                 to, another. A former member's thread takes no new messages. */}
             {otherIsFormer ? (
               <p
                 data-testid="former-member-composer"
-                className="border-t border-gray-200 px-4 py-3 text-sm text-gray-500"
-                style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
+                className="border-t border-gray-200 px-4 pt-3 pb-3 text-sm text-gray-500 min-[721px]:pb-[max(env(safe-area-inset-bottom),0.75rem)]"
               >
                 This person is no longer a member of REASON, so they cannot get messages.
               </p>

@@ -3,7 +3,8 @@
 //   - ThreadMoreMenu: the header's "More" menu, at every width. It holds Report member, Block member (or Unblock) and
 //     Delete conversation; on a phone also the calls and Find a time, which a wider screen shows in the header row.
 //     It closes on a press outside it or Escape.
-//   - MessageMoreButton: a "⋯" beside a received message's reaction and reply, whose menu says "Report message".
+//   - MessageMoreButton: a "⋯" beside a received message's reaction and reply, whose menu says "Report message". In
+//     Messages it sits in the message's action bar (thread/MessageActions.tsx), which decides when it shows.
 //   - BlockedThreadBanner: in place of the message box once the member blocked the other person. The conversation
 //     stays open and readable; nothing can be sent, and Unblock is right there.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -68,7 +69,13 @@ export function ThreadMoreMenu({ dot, children }: {
 /** The room a menu needs above its button; with less (the topmost message in view), it opens below instead. */
 const MENU_ROOM_PX = 72;
 
-export function MessageMoreButton({ onReport }: { onReport: () => void }) {
+export function MessageMoreButton({ onReport, triggerClassName, menuAlign = 'left' }: {
+  onReport: () => void;
+  /** The look of the "⋯" itself, when a bar it sits in shows and hides it (MessageActionBar, 29 Nov 2026). */
+  triggerClassName?: string;
+  /** 'right' opens the menu leftwards from the button's right edge: for a button at the right of the thread. */
+  menuAlign?: 'left' | 'right';
+}) {
   const [open, setOpen] = useState(false);
   const [below, setBelow] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -95,12 +102,12 @@ export function MessageMoreButton({ onReport }: { onReport: () => void }) {
         data-testid="message-more"
         // Shown like the reply button: on hover or focus with a mouse, at half strength on a touch screen. The ::after
         // widens the target to 46px without moving the bubble.
-        className="relative rounded-full border border-gray-200 bg-white p-1 text-gray-500 opacity-50 shadow-sm transition-opacity after:absolute after:-inset-3 after:content-[''] hover:text-gray-700 hover:!opacity-100 focus-visible:opacity-100 active:!opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/bubble:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        className={triggerClassName ?? "relative rounded-full border border-gray-200 bg-white p-1 text-gray-500 opacity-50 shadow-sm transition-opacity after:absolute after:-inset-3 after:content-[''] hover:text-gray-700 hover:!opacity-100 focus-visible:opacity-100 active:!opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/bubble:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"}
       >
-        <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <MoreHorizontal className={triggerClassName ? 'h-4 w-4' : 'h-3.5 w-3.5'} aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" data-placement={below ? 'below' : 'above'} className={`absolute left-0 z-20 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg ${below ? 'top-full mt-1' : 'bottom-full mb-1'}`}>
+        <div role="menu" data-placement={below ? 'below' : 'above'} className={`absolute ${menuAlign === 'right' ? 'right-0' : 'left-0'} z-20 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg ${below ? 'top-full mt-1' : 'bottom-full mb-1'}`}>
           <button type="button" role="menuitem" onClick={() => { close(); onReport(); }} className={MENU_ITEM} data-testid="report-message">
             <ShieldAlert className="h-4 w-4 text-gray-400" aria-hidden="true" /> {REPORT_MESSAGE}
           </button>
@@ -115,8 +122,8 @@ export function BlockedThreadBanner({ name, onUnblock, unblocking }: { name: str
     <div
       role="status"
       data-testid="blocked-thread"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 text-sm text-gray-600"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 0.75rem)' }}
+      // The safe area is kept only where no bottom bar sits under it (from 721px); on a phone the bar holds it.
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 pt-3 pb-3 text-sm text-gray-600 min-[721px]:pb-[max(env(safe-area-inset-bottom),0.75rem)]"
     >
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{blockedThreadLine(name)}</p>
       <button
