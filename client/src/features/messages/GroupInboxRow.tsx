@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Users } from 'lucide-react';
 import type { DmGroupSummary } from '@rsn/shared';
 import { cn } from '@/lib/utils';
 import { formatRelative } from './message-time';
 import { NO_MESSAGES_YET, chatKindLabel, groupPreview, memberCountLabel } from './group-chat-text';
 import { PinnedMark } from './PinnedMark';
+import GroupChatMark from './GroupChatMark';
 
 // ─── A group chat in the Messages inbox (26 Oct 2026, C12, COM-04) ───
 // Beside the one-to-one conversations, drawn the same way: the group's name, how many people are in it, its last message
@@ -32,9 +32,7 @@ export default function GroupInboxRow({ group, active, myUserId, actions }: Prop
         aria-current={active ? 'page' : undefined}
         className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-1"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-600" aria-hidden="true">
-          <Users className="h-5 w-5" />
-        </span>
+        <GroupChatMark group={group} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
             <p className="truncate text-sm font-medium text-[#1a1a2e]">{group.name}</p>

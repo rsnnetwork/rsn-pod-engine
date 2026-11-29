@@ -11,6 +11,13 @@ import express from 'express';
 import request from 'supertest';
 import * as jwt from 'jsonwebtoken';
 
+// The pod chat's sync after each pod write (decision 18) is tested in services/dm/pod-chat.*.test.ts; this file's
+// scripted database answers are the pod rules' own.
+jest.mock('../../../services/dm/pod-chat.service', () => ({
+  syncPodChat: jest.fn(async () => null), syncPodChats: jest.fn(async () => []), tellPodChatChange: jest.fn(),
+  tellPodChatOf: jest.fn(async () => undefined), podChatMembersOf: jest.fn(async () => null), tellPodChatGone: jest.fn(),
+  __esModule: true,
+}));
 jest.mock('../../../config', () => {
   const cfg = {
     jwtSecret: 'test-jwt-secret', jwtAccessExpiry: '15m', jwtRefreshExpiry: '7d', clientUrl: 'https://app.rsn.network',

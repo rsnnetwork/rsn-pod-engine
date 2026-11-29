@@ -198,3 +198,21 @@ export function useStartGroupChat(sessionId: string) {
     },
   });
 }
+
+/** What opening a pod's chat answers (POST /groups/for-pod/:podId): the chat, and whether this open made it. */
+export interface OpenedPodChat { id: string; name: string; podId: string; created: boolean }
+
+/**
+ * An active member opens their pod's chat (decision 18, 29 Nov 2026): the server makes it on the first open, with
+ * everyone in the pod, and tells them all (dm-group:<id> with each one's user:<id>:dms), so it appears in every member's
+ * Messages. The opener's own list is read again at once, as after any write here.
+ */
+export function useOpenPodChat(podId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/groups/for-pod/${encodeURIComponent(podId)}`).then((r) => r.data.data as OpenedPodChat),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: groupKeys.list });
+    },
+  });
+}

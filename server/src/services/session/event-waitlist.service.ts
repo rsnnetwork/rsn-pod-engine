@@ -52,6 +52,7 @@ import {
   lineStalled, lockEventCapacity, registerParticipantTx, syncLiveRegistration, tryLockEventCapacity,
   type RegisterOptions, type RegisterTxOptions,
 } from './session.service';
+import { tellPodChatChange, type PodChatChange } from '../dm/pod-chat.service';
 
 /** Where a registration that may queue ends: a place, or a place in the line (1 = next). */
 export type PlaceOutcome =
@@ -137,14 +138,17 @@ export async function registerOrWaitlist(
   // Fix round 1 (review I-1): the recount found people waiting while a place is free; the line is moved on below.
   let stalled = false;
   const onLineStalled = () => { stalled = true; };
+  // Decision 18 (29 Nov 2026): a public pod's auto-add put them in its chat; told once this has committed.
+  const podChats: PodChatChange[] = [];
   let outcome: PlaceOutcome;
   try {
     outcome = await transaction<PlaceOutcome>((client) => placeOrQueue(client, sessionId, userId, role, joinedVia, {
-      ...registerOptions, onLineStalled,
+      ...registerOptions, onLineStalled, onPodChatChange: (c) => { podChats.push(c); },
     }, inviteId ?? null));
   } finally {
     if (stalled) lineStalled(sessionId);
   }
+  podChats.forEach(tellPodChatChange);
 
   if (outcome.kind === 'registered') {
     await syncLiveRegistration(sessionId, userId);
@@ -270,6 +274,7 @@ export async function removeFromWaitlist(sessionId: string, actor: Actor, userId
  */
 export async function admitFromWaitlist(sessionId: string, actor: Actor, userId: string): Promise<void> {
   await requireOrganiser(sessionId, actor);
+  const podChats: PodChatChange[] = [];
   await transaction(async (client) => {
     await lockEventCapacity(client, sessionId);
     const entry = await waitingEntry(client, sessionId, userId);
@@ -279,11 +284,13 @@ export async function admitFromWaitlist(sessionId: string, actor: Actor, userId:
     const said = await sayingSo(client, sessionId, entry);
     await registerParticipantTx(client, sessionId, userId, entry.role ?? undefined, {
       ...('options' in said ? said.options : baseOptions(entry)), overCapacity: true,
+      onPodChatChange: (c) => { podChats.push(c); },
     });
     await recordEventAudit({
       sessionId, actorId: actor.userId, action: 'waitlist.admitted_over_capacity', automatic: false, subjectUserIds: [userId],
     }, client);
   });
+  podChats.forEach(tellPodChatChange);
   void emitEventAuditChanged(sessionId);
   await announcePromotions(sessionId, [userId]);
 }
@@ -394,10 +401,12 @@ async function lapse(client: PoolClient, sessionId: string, entry: WaitingEntry,
 interface PromotionPass {
   promoted: string[];
   lapsed: Array<{ userId: string; reason: string }>;
+  /** Decision 18: the pod chats a promotion's public-pod auto-add changed, told once the pass has committed. */
+  podChats: PodChatChange[];
 }
 
 async function promoteTx(client: PoolClient, sessionId: string, opts: { onlyIfFree?: boolean } = {}): Promise<PromotionPass> {
-  const pass: PromotionPass = { promoted: [], lapsed: [] };
+  const pass: PromotionPass = { promoted: [], lapsed: [], podChats: [] };
   // A stalled line's move-on never waits for the lock: whoever holds it is registering or promoting for this event.
   if (opts.onlyIfFree) {
     if (!(await tryLockEventCapacity(client, sessionId))) return pass;
@@ -434,7 +443,9 @@ async function promoteTx(client: PoolClient, sessionId: string, opts: { onlyIfFr
     }
     await client.query('SAVEPOINT promote_one');
     try {
-      const place = await registerParticipantTx(client, sessionId, entry.user_id, entry.role ?? undefined, said.options);
+      const place = await registerParticipantTx(client, sessionId, entry.user_id, entry.role ?? undefined, {
+        ...said.options, onPodChatChange: (c) => { pass.podChats.push(c); },
+      });
       await client.query('RELEASE SAVEPOINT promote_one');
       if (place.isNewRegistration) {
         free -= 1;
@@ -472,6 +483,8 @@ async function promoteTx(client: PoolClient, sessionId: string, opts: { onlyIfFr
  */
 export async function promoteFromWaitlist(sessionId: string, client?: PoolClient): Promise<string[]> {
   const pass = client ? await promoteTx(client, sessionId) : await transaction((c) => promoteTx(c, sessionId));
+  // In the caller's own transaction the caller has not committed yet: a pod chat it changed is not told from here.
+  if (!client) pass.podChats.forEach(tellPodChatChange);
   return pass.promoted;
 }
 
@@ -482,6 +495,7 @@ export async function promoteFromWaitlist(sessionId: string, client?: PoolClient
 export async function afterPlaceFreed(sessionId: string, cause: PlaceFreedCause): Promise<void> {
   try {
     const pass = await transaction((c) => promoteTx(c, sessionId, { onlyIfFree: cause === 'stalled' }));
+    pass.podChats.forEach(tellPodChatChange);
     if (pass.promoted.length === 0 && pass.lapsed.length === 0) return;
     logger.info({ sessionId, cause, promoted: pass.promoted.length, lapsed: pass.lapsed.length }, 'Waiting list moved on');
     void emitEventAuditChanged(sessionId);

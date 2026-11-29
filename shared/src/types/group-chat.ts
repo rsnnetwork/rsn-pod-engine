@@ -13,7 +13,10 @@ export const GROUP_CHAT_MAX_MEMBERS = 50;
 /** The fewest people a group chat starts with, its creator included. Fewer is a conversation, not a group. */
 export const GROUP_CHAT_MIN_MEMBERS = 3;
 
-/** custom: made from people the creator has met; pod: one per pod (not in use); event: started from a completed event. */
+/**
+ * custom: made from people the creator has met; event: started from a completed event; pod: one per pod, its members
+ * exactly the pod's active members (decision 18, 29 Nov 2026: "a pod gets its own group chat for its members").
+ */
 export type DmGroupType = 'custom' | 'pod' | 'event';
 
 /** The group's admin removes people, adds people who took part in its event, and is replaced by the earliest member with an open account when they leave. */
@@ -61,6 +64,11 @@ export interface DmGroupSummary {
   myRole: DmGroupRole;
   /** When this member pinned the group to the top of their Messages (29 Nov 2026); null when they have not. Theirs only. */
   pinnedAt: string | null;
+  /**
+   * Nobody can write in it (29 Nov 2026): a pod chat whose pod is archived or suspended keeps its messages to read. Every
+   * other chat, and a pod chat whose pod is active, is false.
+   */
+  readOnly: boolean;
 }
 
 export interface DmGroupMember {

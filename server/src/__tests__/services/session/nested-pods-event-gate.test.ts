@@ -7,6 +7,13 @@
 // registration runs against the in-memory world (fixtures/waitlist-world.ts); the gate is stood in for so the test can
 // say who it keeps out.
 
+// The pod chat's sync after each pod write (decision 18) is tested in services/dm/pod-chat.*.test.ts; this file's
+// scripted database answers are the pod rules' own.
+jest.mock('../../../services/dm/pod-chat.service', () => ({
+  syncPodChat: jest.fn(async () => null), syncPodChats: jest.fn(async () => []), tellPodChatChange: jest.fn(),
+  tellPodChatOf: jest.fn(async () => undefined), podChatMembersOf: jest.fn(async () => null), tellPodChatGone: jest.fn(),
+  __esModule: true,
+}));
 jest.mock('../../../config/logger', () => ({
   default: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
   __esModule: true,

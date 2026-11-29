@@ -18,6 +18,8 @@ import { getSocket } from '@/lib/socket';
 import api from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { E } from '@/realtime/entities';
+import type { DmGroupType } from '@rsn/shared';
+import { chatKindLabel } from '@/features/messages/group-chat-text';
 
 interface ConversationSummary {
   conversationId: string;
@@ -33,7 +35,7 @@ interface ConversationSummary {
 interface GroupSummary {
   id: string;
   name: string;
-  type: 'custom' | 'pod';
+  type: DmGroupType;
   lastMessageAt: string | null;
 }
 
@@ -185,7 +187,7 @@ export default function ChatQuickAccess() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium text-[#1a1a2e] truncate">{g.name}</p>
-                        <p className="text-[10px] text-gray-400">{g.type === 'pod' ? 'Pod chat' : 'Group'}{g.lastMessageAt ? ` · ${formatRelative(g.lastMessageAt)}` : ''}</p>
+                        <p className="text-[10px] text-gray-400">{chatKindLabel(g.type)}{g.lastMessageAt ? ` · ${formatRelative(g.lastMessageAt)}` : ''}</p>
                       </div>
                     </button>
                   ))}

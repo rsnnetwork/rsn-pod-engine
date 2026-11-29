@@ -19,6 +19,7 @@ import { eventImageUrl } from './event-image-url';
 import { NotFoundError, ConflictError, ForbiddenError, AppError, ValidationError } from '../../middleware/errors';
 import * as podService from '../pod/pod.service';
 import { assertMayJoinInnerPod } from '../pods/pod-parent-gate';
+import { syncPodChat, tellPodChatChange, type PodChatChange } from '../dm/pod-chat.service';
 import { activeMemberSql } from '../users/active-member';
 import { assertGuestMayRegister } from './guest-registration';
 import { APPROVAL_POD_EVENT_REFUSAL, approvalPodOutsiderSql } from './session-access';
@@ -596,6 +597,11 @@ export type RegisterTxOptions = RegisterOptions & {
    * once its own transaction is over (lineStalled), so the first arrival heals a stalled event.
    */
   onLineStalled?: () => void;
+  /**
+   * Decision 18 (29 Nov 2026): a public pod's auto-add put the person in the pod's chat (in this transaction). The
+   * caller tells the chat's members once its own transaction has committed (tellPodChatChange).
+   */
+  onPodChatChange?: (change: PodChatChange) => void;
 };
 
 /**
@@ -653,10 +659,12 @@ export async function registerParticipant(
   options?: RegisterOptions,
 ): Promise<RegisterResult> {
   let stalled = false;
+  const podChats: PodChatChange[] = [];
   try {
     const participant = await transaction((client) => registerParticipantTx(client, sessionId, userId, userRole, {
-      ...(options ?? {}), onLineStalled: () => { stalled = true; },
+      ...(options ?? {}), onLineStalled: () => { stalled = true; }, onPodChatChange: (c) => { podChats.push(c); },
     }));
+    podChats.forEach(tellPodChatChange);
     await syncLiveRegistration(sessionId, userId);
     return participant;
   } finally {
@@ -859,6 +867,9 @@ async function registerParticipantTx(
         [session.podId, userId]
       );
     } catch { /* ignore if already member */ }
+    // Decision 18: a new member of the pod is in its chat (if it has one) in the same commit.
+    const chat = await syncPodChat(client, session.podId, [userId]);
+    if (chat) options.onPodChatChange?.(chat);
   };
 
   if (existingStatus) {

@@ -110,6 +110,39 @@ export function chatKindLabel(type: DmGroupSummary['type']): string {
 /** The event an event chat belongs to, opened from the chat's header. */
 export const OPEN_EVENT = 'Open the event';
 
+// ── A pod's chat (decision 18, 29 Nov 2026: "a pod gets its own group chat for its members") ──
+// Everyone in the pod is in it, and nobody else: who is in it follows the pod's members, so it has no Leave, Remove or
+// Add of its own (the pod's page has them). The product says "pod", never "group".
+export const POD_CHAT = 'Pod chat';
+export const OPEN_POD = 'Open the pod';
+export const POD_CHAT_EMPTY = 'No messages yet. Say hello to the pod.';
+export const POD_CHAT_FOLLOWS_POD = "Everyone in the pod is in its chat. Joining or leaving the pod adds or takes you out.";
+export const POD_CHAT_READ_ONLY = 'This pod is archived, so its chat is read-only.';
+export const POD_CHAT_OPEN_FAILED = 'The pod chat could not be opened. Try again.';
+export const POD_CHAT_OPENING = 'Opening…';
+export const podChatHint = (podName: string) => `Chat with the members of ${podName}`;
+
+/** What an empty thread says: a pod chat speaks to the pod. */
+export function emptyThreadText(type: DmGroupSummary['type']): string {
+  return type === 'pod' ? POD_CHAT_EMPTY : GROUP_EMPTY;
+}
+
+/** The header's count: a pod chat holds its whole pod ("12 people"); any other chat says its cap ("12 of 50"). */
+export function headerCount(group: Pick<DmGroupSummary, 'type' | 'memberCount'>): string {
+  return group.type === 'pod' ? memberCountLabel(group.memberCount) : ofMax(group.memberCount);
+}
+
+/** Who may change who is in it from the members sheet: never in a pod chat (it follows the pod). */
+export function membersFollowPod(group: Pick<DmGroupSummary, 'type'>): boolean {
+  return group.type === 'pod';
+}
+
+/** A pod chat's mark in the inbox and the header: the pod's first letter, so pods tell apart at a glance. */
+export function podInitial(name: string): string {
+  const first = Array.from(name.trim())[0];
+  return first ? first.toLocaleUpperCase() : 'P';
+}
+
 /** "1 person", "3 people". */
 export function memberCountLabel(n: number): string {
   return `${n} ${n === 1 ? 'person' : 'people'}`;

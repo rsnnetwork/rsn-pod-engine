@@ -32,7 +32,8 @@ describe('an event chat is the event\'s, not a group', () => {
     expect(words.chatKindLabel('pod')).toBe('Pod chat');
     expect(words.chatKindLabel('custom')).toBe('Chat');
     expect(client('features/messages/GroupInboxRow.tsx')).toContain('{chatKindLabel(group.type)} · {memberCountLabel(group.memberCount)}');
-    expect(client('features/messages/GroupThread.tsx')).toContain('{chatKindLabel(group.type)} · {ofMax(group.memberCount)}');
+    // A pod chat counts its whole pod (decision 18): headerCount says "{n} people" for it and "{n} of 50" for any other.
+    expect(client('features/messages/GroupThread.tsx')).toContain('{chatKindLabel(group.type)} · {headerCount(group)}');
   });
 
   it('an event chat\'s header opens its event with a 44px link', () => {

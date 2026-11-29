@@ -4,7 +4,7 @@
 import { v4 as uuid } from 'uuid';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { query } from '../../db';
+import { query, transaction } from '../../db';
 import config from '../../config';
 import logger from '../../config/logger';
 import {
@@ -21,6 +21,7 @@ import { hasAvatar, tryGravatar } from '../onboarding/avatar.service';
 import { bannerUrlFor } from '../user/banner.service';
 import { savePicture } from '../user/picture.service';
 import { fanoutProfileChange } from '../../realtime/fanout';
+import { syncPodChats, tellPodChatChange } from '../dm/pod-chat.service';
 import { captureGooglePhoto } from './google-photo-link';
 import { assertCanSignIn, signInRefusal } from './account-access';
 import { clientOriginConfig, resolveClientBaseUrl } from './client-origin';
@@ -1320,7 +1321,16 @@ export async function deleteUser(userId: string): Promise<void> {
   // Remove from all pods
   // Shirley pilot S2 fix round 2: 'closed', not 'removed': the closure, not an organiser, took them out, so if the
   // account is reopened the member may come back to a public pod by themselves.
-  await query(`UPDATE pod_members SET status = 'removed', removal_kind = 'closed', left_at = NOW() WHERE user_id = $1 AND status = 'active'`, [userId]);
+  // Decision 18 (29 Nov 2026): and out of each of those pods' chats, in the same commit.
+  const podChats = await transaction(async (client) => {
+    const left = await client.query<{ pod_id: string }>(
+      `UPDATE pod_members SET status = 'removed', removal_kind = 'closed', left_at = NOW() WHERE user_id = $1 AND status = 'active'
+       RETURNING pod_id`,
+      [userId],
+    );
+    return syncPodChats(client, left.rows.map((r) => r.pod_id), [userId]);
+  });
+  podChats.forEach(tellPodChatChange);
 
   // Part 3 Task 3: the upcoming and live events they hold a place in, read before the places are removed below.
   const freedEvents = await eventsWithPlace(userId);

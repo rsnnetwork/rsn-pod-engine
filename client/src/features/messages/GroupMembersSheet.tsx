@@ -13,9 +13,9 @@ import PeopleChoices from './PeopleChoices';
 import { useAddGroupMembers, useGroupCandidates, useLeaveGroup, useRemoveGroupMember } from './useGroups';
 import {
   ADD_FAILED, ADD_PEOPLE, ADD_TITLE, ADMIN, CANCEL, EVERYONE_IN, FORMER_MEMBER, GROUP_FULL, GROUP_LIMIT, LEAVE,
-  LEAVE_FAILED, LEAVE_WARNING, MEMBERS_TITLE, PEOPLE_FAILED, PEOPLE_LEGEND, REMOVE, REMOVE_FAILED, TRY_AGAIN, YOU,
-  addLabel, addSchema, addedSentence, byName, groupErrorSentence, leftSentence, membersInOrder, ofMax, removeAsk,
-  removedSentence, roomLeft, choosable, type AddValues, type EventPerson,
+  LEAVE_FAILED, LEAVE_WARNING, MEMBERS_TITLE, OPEN_POD, PEOPLE_FAILED, PEOPLE_LEGEND, POD_CHAT_FOLLOWS_POD, REMOVE,
+  REMOVE_FAILED, TRY_AGAIN, YOU, addLabel, addSchema, addedSentence, byName, groupErrorSentence, headerCount, leftSentence,
+  membersFollowPod, membersInOrder, removeAsk, removedSentence, roomLeft, choosable, type AddValues, type EventPerson,
 } from './group-chat-text';
 
 // ─── A group chat's members (26 Oct 2026, C12, COM-04) ───
@@ -23,6 +23,8 @@ import {
 // Opened from the group's header: who is in it, "{n} of 50" and that group chats hold up to 50 people; Leave for
 // everyone, asked first; and for the group's admin, Remove beside each other member and "Add people" who took part in
 // the group's event, never past 50. Every change shows in every member's open screens through dm-group:<id>.
+// A pod's chat (decision 18, 29 Nov 2026) lists its members only: who is in it follows the pod, so the sheet has no
+// Leave, Remove or Add, and leads to the pod's page instead, where joining and leaving the pod happen.
 // The REASON sheet: a bottom sheet on a phone, portalled to the page.
 
 const QUIET = `${TEXT_BUTTON} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50`;
@@ -39,7 +41,8 @@ export default function GroupMembersSheet({ open, onClose, group, myUserId }: Pr
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
   const leave = useLeaveGroup(group.id);
-  const isAdmin = group.myRole === 'admin';
+  const followsPod = membersFollowPod(group);
+  const isAdmin = group.myRole === 'admin' && !followsPod;
   const [askLeave, setAskLeave] = useState(false);
   const [leaveProblem, setLeaveProblem] = useState<string | null>(null);
 
@@ -61,7 +64,11 @@ export default function GroupMembersSheet({ open, onClose, group, myUserId }: Pr
     });
   };
 
-  const footer = askLeave ? (
+  const footer = followsPod ? (
+    group.podId ? (
+      <Link to={`/pods/${group.podId}`} data-testid="group-members-open-pod" className={`${QUIET} w-full sm:w-auto`}>{OPEN_POD}</Link>
+    ) : undefined
+  ) : askLeave ? (
     <div className="w-full" data-testid="leave-confirm">
       <p className="text-sm text-gray-700">{LEAVE_WARNING}</p>
       {leaveProblem && <p role="alert" className="mt-1 text-sm text-red-600">{leaveProblem}</p>}
@@ -83,11 +90,11 @@ export default function GroupMembersSheet({ open, onClose, group, myUserId }: Pr
 
   return (
     <Sheet open={open} onClose={close} title={MEMBERS_TITLE} footer={footer}>
-      <p data-testid="group-members-count" className="text-sm font-semibold text-[#1a1a2e]">{ofMax(group.memberCount)}</p>
-      <p className="mt-0.5 text-sm text-gray-500">{GROUP_LIMIT}</p>
+      <p data-testid="group-members-count" className="text-sm font-semibold text-[#1a1a2e]">{headerCount(group)}</p>
+      <p className="mt-0.5 text-sm text-gray-500">{followsPod ? POD_CHAT_FOLLOWS_POD : GROUP_LIMIT}</p>
       <ul data-testid="group-members" className="mt-3 divide-y divide-gray-100">
         {membersInOrder(group.members).map((m) => (
-          <MemberRow key={m.userId} groupId={group.id} member={m} myUserId={myUserId} canRemove={isAdmin && m.userId !== myUserId} />
+          <MemberRow key={m.userId} groupId={group.id} member={m} myUserId={myUserId} canRemove={isAdmin && m.userId !== myUserId} showAdmin={!followsPod} />
         ))}
       </ul>
       {isAdmin && group.type === 'event' && group.sessionId && (
@@ -101,14 +108,20 @@ function Tag({ children }: { children: ReactNode }) {
   return <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600">{children}</span>;
 }
 
-/** One member: their profile (not for yourself, nor a closed account), their role, and for the admin, Remove (asked first). */
-function MemberRow({ groupId, member, myUserId, canRemove }: { groupId: string; member: DmGroupMember; myUserId: string; canRemove: boolean }) {
+/**
+ * One member: their profile (not for yourself, nor a closed account), their role, and for the admin, Remove (asked first).
+ * A pod chat has no admin of its own (`showAdmin` false): the pod's director and hosts run the pod, not the chat.
+ */
+function MemberRow({ groupId, member, myUserId, canRemove, showAdmin }: {
+  groupId: string; member: DmGroupMember; myUserId: string; canRemove: boolean; showAdmin: boolean;
+}) {
   const remove = useRemoveGroupMember(groupId);
   const addToast = useToastStore((s) => s.addToast);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const me = member.userId === myUserId;
   const linkable = !me && member.displayName !== FORMER_MEMBER;
+  const admin = showAdmin && member.role === 'admin';
 
   const doRemove = () => {
     setProblem(null);
@@ -126,9 +139,9 @@ function MemberRow({ groupId, member, myUserId, canRemove }: { groupId: string; 
       <Avatar src={member.avatarUrl} name={member.displayName} size="sm" className="shrink-0" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-[#1a1a2e]">{member.displayName}</span>
-        {(member.role === 'admin' || me) && (
+        {(admin || me) && (
           <span className="mt-0.5 flex gap-1.5">
-            {member.role === 'admin' && <Tag>{ADMIN}</Tag>}
+            {admin && <Tag>{ADMIN}</Tag>}
             {me && <Tag>{YOU}</Tag>}
           </span>
         )}
