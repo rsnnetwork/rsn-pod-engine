@@ -20,21 +20,3 @@ export default function ReplyStrip({ target, onCancel }: { target: ReplyTarget; 
     </div>
   );
 }
-
-/** The Reply beside a message: revealed on hover on a desktop, always there (low) on a touch screen. */
-export function ReplyButton({ onReply }: { onReply: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onReply}
-      aria-label="Reply"
-      title="Reply"
-      data-testid="reply-button"
-      // A screen that can hover (a mouse) shows it on hover or keyboard focus; a touch screen, at any width, always shows
-      // it at half strength, since nothing hovers there. The ::after widens the target to 46px without moving the bubble.
-      className="relative shrink-0 rounded-full border border-gray-200 bg-white p-1 text-gray-500 opacity-50 shadow-sm transition-opacity after:absolute after:-inset-3 after:content-[''] hover:text-gray-700 hover:!opacity-100 focus-visible:opacity-100 active:!opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/bubble:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
-    >
-      <CornerUpLeft className="h-3.5 w-3.5" />
-    </button>
-  );
-}

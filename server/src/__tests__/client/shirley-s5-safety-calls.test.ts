@@ -200,7 +200,9 @@ describe('the thread keeps the person in it (item 16)', () => {
 
   it('a received message has "⋯" with Report message, quoting it; my own messages have none', () => {
     const src = page();
-    expect(src).toMatch(/\{!fromMe && \(\s*<MessageMoreButton\s*onReport=\{\(\) => setReporting\(\{ subject: \{ kind: 'dm_message', id: m\.id, excerpt: replyContentOf\(m\) \} \}\)\}/);
+    expect(src).toMatch(/\{!fromMe && \(\s*<MessageMoreButton\s*triggerClassName=\{ACTION_BUTTON\}\s*menuAlign="right"\s*onReport=\{\(\) => setReporting\(\{ subject: \{ kind: 'dm_message', id: m\.id, excerpt: replyContentOf\(m\) \} \}\)\}/);
+    // A touch screen reports it from the long press's sheet (29 Nov 2026), on their messages only.
+    expect(src).toContain("onReport={fromMe ? undefined : () => setReporting({ subject: { kind: 'dm_message', id: m.id, excerpt: replyContentOf(m) } })}");
     const bits = loadClientModule('features/messages/thread/ThreadSafety.tsx', { 'lucide-react': iconStandIns });
     const out = html(createElement(bits.MessageMoreButton as never, { onReport: () => undefined }));
     expect(out).toContain('aria-label="More actions for this message"');
@@ -281,7 +283,7 @@ describe('the call button', () => {
     expect(src).not.toContain('partnerOnline');
     expect(src).not.toMatch(/disabled=\{![a-zA-Z]+ \|\| calling\}/);
     expect(src.match(/disabled=\{calling\}/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(src).toContain('{activeConv && !readOnly && presenceShown && (');
+    expect(src).toContain('const presence = activeConv && !readOnly && presenceShown ? presenceShown : null;');
   });
 
   it('no presence read polls; each declares the person\'s presence tag and the blocks tag', () => {
@@ -561,7 +563,8 @@ describe('fix round 1: more to report, each where it is', () => {
 
   it('a group chat: "⋯ → Report message" on others\' messages, the chat staying open', () => {
     const src = readClientSource('features/messages/GroupThread.tsx');
-    expect(src).toContain('{!mine && <MessageMoreButton onReport={() => onReport(m)} />}');
+    expect(src).toContain('{!mine && <MessageMoreButton triggerClassName={ACTION_BUTTON} menuAlign="right" onReport={() => onReport(m)} />}');
+    expect(src).toContain('onReport={mine ? undefined : () => setReporting({ m })}');
     expect(src).toContain("subject={reporting ? { kind: 'group_message', id: reporting.m.id, excerpt: reporting.m.content } satisfies ReportSubject : null}");
     expect(src).not.toMatch(/navigate\(/);
   });
@@ -583,8 +586,11 @@ describe('fix round 1: more to report, each where it is', () => {
 describe('fix round 1: a read-only thread takes no reaction and no reply', () => {
   it('the reaction trigger, the picker and Reply are not drawn, and a reaction pill does nothing', () => {
     const src = readClientSource('features/messages/MessagesPage.tsx');
-    expect(src).toMatch(/\{!readOnly && \(\s*<button\s*type="button"\s*onClick=\{\(\) => setReactionPickerFor/);
-    expect(src).toContain('{!readOnly && <ReplyButton onReply={() => replyTo(m, fromMe)} />}');
+    expect(src).toMatch(/\{!readOnly && \(\s*<ReactButton/);
+    expect(src).toContain('{!readOnly && <ReplyActionButton onReply={() => replyTo(m, fromMe)} />}');
+    // The touch sheet the same (29 Nov 2026): no reactions and no Reply in a read-only thread.
+    expect(src).toContain('reactions={readOnly ? undefined : { mine, onPick: (type, already) => toggleReaction(m.id, type, already) }}');
+    expect(src).toContain('onReply={readOnly ? undefined : () => replyTo(m, fromMe)}');
     expect(src).toContain('{pickerOpen && !readOnly && (');
     expect(src).toContain('onClick={() => { if (!readOnly) toggleReaction(m.id, type, mine); }}');
     // Report message stays: reporting never needs the two to be on speaking terms.

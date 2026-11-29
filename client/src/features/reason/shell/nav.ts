@@ -43,3 +43,8 @@ export const isAccountPage = (path: string) => onInvites(path) || onAdmin(path);
 // on is marked: View profile on /profile, Edit profile on the form.
 export const onProfileEdit = under('/profile/edit');
 export const onProfileView = (path: string) => NAV_BY_KEY.profile.match(path) && !onProfileEdit(path);
+
+// A conversation, a new message or a group chat is open (/messages/:id, /messages/new/:userId, /messages/g/:id), not the
+// inbox. On a phone the frame then gives the thread the screen: no search row, and only the bottom bar kept at its foot
+// (29 Nov 2026, Stefan: "a lot of white space on mobile for chatting").
+export const onChatThread = (path: string) => /^\/messages\/[^/]+/.test(path);

@@ -140,7 +140,8 @@ describe('REASON shell: faults found by looking at it', () => {
   it('the page area scrolls, not the window, as in the old layout', () => {
     const shell = read('features/reason/shell/ReasonShell.tsx');
     expect(shell).toMatch(/h-\[100dvh\]/);
-    expect(shell).toMatch(/<main ref=\{main\} className="min-h-0 flex-1 overflow-y-auto/);
+    // Its classes may open with the phone chat-thread overrides (29 Nov 2026, n29-chat-phone.test.ts); the scroll area is the same.
+    expect(shell).toMatch(/<main ref=\{main\} className="[^"]*\bmin-h-0 flex-1 overflow-y-auto\b/);
     // A sticky top bar would hide the Admin bulk bars, which stick to the top of <main>.
     expect(read('features/reason/shell/ShellTopbar.tsx')).not.toMatch(/\bsticky\b/);
   });
@@ -273,7 +274,8 @@ describe('REASON shell and Messages: fixes before a client reviews it (P2)', () 
     // The list pane (lg:w-80) is hidden below lg whenever the thread pane is showing...
     expect(page).toMatch(/lg:w-80 lg:flex-shrink-0[^`]*\$\{threadShown \? 'hidden lg:flex' : 'flex'\}/);
     // ...and the thread pane shows itself on exactly that condition, so the two can never both stack on a phone.
-    expect(page).toMatch(/flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden \$\{threadShown \? 'flex' : 'hidden lg:flex'\}/);
+    // (29 Nov 2026: below 721px it drops its border and rounding to run edge to edge.)
+    expect(page).toMatch(/flex-1 bg-white rounded-xl border border-gray-200 overflow-hidden max-\[720px\]:rounded-none max-\[720px\]:border-0 \$\{threadShown \? 'flex' : 'hidden lg:flex'\}/);
   });
   it('the compose panel keeps a Back to inbox while it waits for the person to load, since the list beside it is gone on a phone', () => {
     const page = read('features/messages/MessagesPage.tsx');

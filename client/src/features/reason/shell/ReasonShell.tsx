@@ -21,7 +21,7 @@ import MobileNav from './MobileNav';
 import PeopleTabs, { PEOPLE_TABS } from './PeopleTabs';
 import AdminTabs from './AdminTabs';
 import useMainScrollMemory from './useMainScrollMemory';
-import { NAV_BY_KEY, onAdmin } from './nav';
+import { NAV_BY_KEY, onAdmin, onChatThread } from './nav';
 import GuestShell from '@/features/call/GuestShell';
 import { isEventGuest } from '@/features/call/guest-routes';
 
@@ -54,6 +54,10 @@ function MemberShell() {
   // above it pushes the message box under the phone bar on a window about 640px tall.
   const inMessages = NAV_BY_KEY.messages.match(pathname);
   const nudgeProfile = user?.onboardingCompleted === false && pathname !== '/' && !inMessages;
+  // A conversation open (29 Nov 2026): on a phone the thread runs edge to edge, so <main> drops its side and top padding,
+  // and keeps at its foot exactly what the bottom bar covers (its 69px and the safe area) instead of 96px, so the message
+  // box sits right on the bar. From 721px nothing changes.
+  const chatThread = onChatThread(pathname);
 
   return (
     <div className="h-[100dvh] overflow-hidden bg-white font-reason text-reason-ink antialiased">
@@ -74,8 +78,9 @@ function MemberShell() {
             padding lets the last thing on a page scroll up above it; the scroll padding, the same amount, keeps anything
             the browser scrolls into view (a focused field, an anchor, scrollIntoView) above it too, instead of right
             behind the bar at the foot of <main> (F7 fix round 3: End event landed under the bar). From 721px there is
-            no bar, so no scroll padding. */}
-        <main ref={main} className="min-h-0 flex-1 overflow-y-auto pb-[calc(96px+env(safe-area-inset-bottom))] scroll-pb-[calc(96px+env(safe-area-inset-bottom))] min-[721px]:scroll-pb-0 pl-[max(13px,env(safe-area-inset-left))] pr-[max(13px,env(safe-area-inset-right))] pt-4 min-[721px]:pb-10 min-[721px]:pl-[22px] min-[721px]:pr-[max(22px,env(safe-area-inset-right))] min-[721px]:pt-[22px]">
+            no bar, so no scroll padding. With a conversation open on a phone (data-chat-thread) the foot is the bar's
+            own height, and the sides and top are the safe area only. */}
+        <main ref={main} className="max-[720px]:data-[chat-thread]:pb-[calc(69px+env(safe-area-inset-bottom))] max-[720px]:data-[chat-thread]:pt-0 max-[720px]:data-[chat-thread]:pl-[env(safe-area-inset-left)] max-[720px]:data-[chat-thread]:pr-[env(safe-area-inset-right)] min-h-0 flex-1 overflow-y-auto pb-[calc(96px+env(safe-area-inset-bottom))] scroll-pb-[calc(96px+env(safe-area-inset-bottom))] min-[721px]:scroll-pb-0 pl-[max(13px,env(safe-area-inset-left))] pr-[max(13px,env(safe-area-inset-right))] pt-4 min-[721px]:pb-10 min-[721px]:pl-[22px] min-[721px]:pr-[max(22px,env(safe-area-inset-right))] min-[721px]:pt-[22px]" data-chat-thread={chatThread || undefined}>
           <div className="mx-auto w-full max-w-[1400px]">
             {inPeople && <PeopleTabs />}
             {inAdmin && <AdminTabs />}

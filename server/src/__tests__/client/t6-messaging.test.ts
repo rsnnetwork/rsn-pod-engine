@@ -166,14 +166,15 @@ describe('names and pictures open the profile (L7)', () => {
     expect(person).toMatch(/if \(former\) return <span className=\{className\} data-testid="person-former">\{children\}<\/span>;/);
   });
 
-  it('the one-to-one header: the picture and the name are one link, with "View profile ›" on every width', () => {
+  it('the one-to-one header: the picture and the name are one link, with "View profile ›" from 721px (29 Nov 2026: the link alone on a phone)', () => {
     const page = read('features/messages/MessagesPage.tsx');
-    const header = page.slice(page.indexOf('{/* Thread header */}'), page.indexOf('<ReportUserModal'));
+    const header = page.slice(page.indexOf('{/* Thread header'), page.indexOf('<ReportUserModal'));
     const link = header.slice(header.indexOf('<PersonLink'), header.indexOf('</PersonLink>'));
     expect(link).toMatch(/from="Messages"/);
     expect(link).toMatch(/<Avatar src=\{headerContext\.otherAvatarUrl/);
     expect(link).toMatch(/data-testid="thread-partner-name"/);
-    expect(link).toMatch(/<span className="shrink-0 text-\[11px\] font-medium text-gray-500">View profile ›<\/span>/);
+    expect(link).toMatch(/<span className="shrink-0 text-\[11px\] font-medium text-gray-500 max-\[720px\]:hidden">View profile ›<\/span>/);
+    expect(link).toMatch(/title=\{`View \$\{headerContext\.otherDisplayName \|\| 'their'\} profile`\}/);
     expect(header).not.toMatch(/<Link to=\{`\/people\//);
   });
 
@@ -205,8 +206,8 @@ describe('quoted replies (L7)', () => {
   });
 
   it.each([
-    ['the one-to-one thread', ['features/messages/MessagesPage.tsx', 'features/messages/DmComposer.tsx'], /<ReplyButton onReply=\{\(\) => replyTo\(m, fromMe\)\} \/>/],
-    ['the group thread', ['features/messages/GroupThread.tsx'], /<ReplyButton onReply=\{\(\) => onReply\(m, mine\)\} \/>/],
+    ['the one-to-one thread', ['features/messages/MessagesPage.tsx', 'features/messages/DmComposer.tsx'], /<ReplyActionButton onReply=\{\(\) => replyTo\(m, fromMe\)\} \/>/],
+    ['the group thread', ['features/messages/GroupThread.tsx'], /<ReplyActionButton onReply=\{\(\) => onReply\(m, mine\)\} \/>/],
   ])('%s offers Reply on each message, shows the quote, and the strip with its cancel above the box', (_what, files, button) => {
     // The one-to-one thread's box (with the strip) is DmComposer since 11 Nov 2026.
     const src = (files as string[]).map(read).join('\n');
@@ -222,11 +223,15 @@ describe('quoted replies (L7)', () => {
     expect(read('features/messages/useGroups.ts')).toMatch(/\{ content, \.\.\.\(replyToId \? \{ replyToId \} : \{\}\) \}/);
   });
 
-  it('the Reply shows on hover where there is a mouse, and always (at half strength) on a touch screen, with a 46px target', () => {
+  // 29 Nov 2026: Reply shows with the reaction and "⋯" on hover or focus where there is a mouse; a touch screen has no
+  // buttons beside the bubble and offers Reply in the long press's sheet (n29-chat-phone.test.ts).
+  it('the Reply shows on hover or focus where there is a mouse, is in the long press sheet on a touch screen, and the strip\'s cancel is 44px', () => {
+    const actions = read('features/messages/thread/MessageActions.tsx');
+    expect(actions).toMatch(/group-hover\/bubble:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100/);
+    expect(actions).toMatch(/\[@media\(hover:none\)\]:hidden/);
+    expect(actions).toMatch(/data-testid="reply-button"/);
+    expect(actions).toMatch(/<CornerUpLeft className="h-5 w-5 text-gray-500" aria-hidden="true" \/> Reply/);
     const strip = read('features/messages/ReplyStrip.tsx');
-    expect(strip).toMatch(/opacity-50 /);
-    expect(strip).toMatch(/\[@media\(hover:hover\)\]:opacity-0 \[@media\(hover:hover\)\]:group-hover\/bubble:opacity-100/);
-    expect(strip).toMatch(/after:-inset-3/);
     expect(strip).toMatch(/aria-label=\{CANCEL_REPLY\}[\s\S]*className="flex h-11 w-11 /);
   });
 });
