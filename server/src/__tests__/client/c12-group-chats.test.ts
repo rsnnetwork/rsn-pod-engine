@@ -549,8 +549,10 @@ describe('the group thread', () => {
     // Every value it reads is a dependency (the mutation's mutate is stable), so no lint rule is switched off for it.
     expect(thread).toMatch(/\}, \[readable, pageSeen, unread, groupId, newestOther, markRead\]\);/);
     expect(thread).not.toMatch(/eslint-disable/);
-    // The page is seen while it is in front of the member: read from the document, and followed as it changes.
-    const seen = blockFrom(thread, 'function usePageSeen');
+    // The page is seen while it is in front of the member: read from the document, and followed as it changes. Shared
+    // with the 1:1 thread since 30 Nov 2026 (usePageSeen.ts).
+    expect(thread).toMatch(/import \{ usePageSeen \} from '\.\/usePageSeen';/);
+    const seen = blockFrom(read('features/messages/usePageSeen.ts'), 'function usePageSeen');
     expect(seen).toMatch(/document\.visibilityState === 'visible'/);
     expect(seen).toMatch(/addEventListener\('visibilitychange'/);
   });

@@ -568,10 +568,55 @@ export function parseYears(text: string | null | undefined): number | null {
   return max;
 }
 
+// ── Where the member is, in their own words (30 Nov 2026) ─────────────────────────────────────────────────────────
+// Q1 takes up to 500 characters of the member's own words about who they want to meet and why, and members say where
+// they are as they do: "Grüße aus Berlin", "I am from Aarhus", "We're a startup in Munich", "I'm a German founder". Read
+// as a want, each of those made the member's own town a place everyone must be in, and For You showed nobody (the
+// production sweep of 30 Nov). A clause about the member themself is left out of the want, from its opening words
+// (OWN_CLAUSE_OPENING) to where it turns to what they want ("looking for", "suche", "who") or the sentence ends. Not a
+// bare "Im": German starts a sentence with it ("Im DACH-Raum suche ich Investoren").
+const OWN_CLAUSE_OPENING = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[
+  String.raw`I\s+am`, String.raw`I['’]m`, String.raw`I\s+live`, String.raw`I\s+work`, String.raw`I\s+come`, String.raw`I\s+moved`,
+  String.raw`I\s+was\s+born`, String.raw`we\s+are`, String.raw`we['’]re`, String.raw`we\s+live`, String.raw`we\s+work`,
+  String.raw`(?:my|our)\s+(?:company|team|startup|business|studio|agency|firm)\s+is`,
+  String.raw`(?:greetings|hello|hi|hey|regards|cheers)\s+from`,
+  String.raw`ich\s+(?:bin|wohne|lebe|arbeite|komme)`, String.raw`wir\s+(?:sind|wohnen|leben|arbeiten)`,
+  String.raw`(?:viele\s+|liebe\s+|beste\s+)?gr(?:ü|ue|u)(?:ß|ss)e?`,
+  String.raw`jeg\s+(?:er|bor|arbejder|kommer)`, String.raw`vi\s+(?:er|bor|arbejder)`, String.raw`(?:mange\s+)?hilsen(?:er)?`,
+].join('|')})(?![\p{L}\p{N}])`, 'giu');
+// Where a clause about the member turns to what they want: a sentence's end, or a word that asks for someone.
+const TURNS_TO_THE_WANT = new RegExp(String.raw`[.!?;\n]|(?<![\p{L}\p{N}])(?:${[
+  String.raw`look\p{L}*`, String.raw`seek\p{L}*`, String.raw`search\p{L}*`, String.raw`want\p{L}*`, String.raw`need\p{L}*`,
+  String.raw`hop(?:e|es|ing)`, String.raw`wish\p{L}*`, String.raw`would`, String.raw`like\s+to`, String.raw`love\s+to`,
+  String.raw`meet\p{L}*`, String.raw`find\p{L}*`, String.raw`connect\p{L}*`, String.raw`hir(?:e|es|ing)`, String.raw`recruit\p{L}*`,
+  String.raw`rais(?:e|es|ing)`, String.raw`interested`, String.raw`keen`, String.raw`open\s+to`, String.raw`who`, String.raw`whom`,
+  String.raw`such\p{L}*`, String.raw`möchte\p{L}*`, String.raw`will`, String.raw`würde\p{L}*`, String.raw`treffen`,
+  String.raw`kennen\p{L}*`, String.raw`interessiert\p{L}*`, String.raw`die`, String.raw`søg\p{L}*`, String.raw`leder`,
+  String.raw`vil`, String.raw`gerne`, String.raw`ønsk\p{L}*`, String.raw`udkig`,
+].join('|')})(?![\p{L}\p{N}])`, 'iu');
+
+/** The want without its clauses about the member themself (their town, their country, where they come from). */
+export function withoutOwnWhereabouts(text: string): string {
+  // Each clause is blanked with spaces rather than cut, so what follows it is read where it stood.
+  let out = '';
+  let from = 0;
+  OWN_CLAUSE_OPENING.lastIndex = 0;
+  for (let m = OWN_CLAUSE_OPENING.exec(text); m; m = OWN_CLAUSE_OPENING.exec(text)) {
+    if (m.index < from) continue;
+    const afterOpening = m.index + m[0].length;
+    const turn = TURNS_TO_THE_WANT.exec(text.slice(afterOpening));
+    const end = turn ? afterOpening + turn.index : text.length;
+    out += text.slice(from, m.index) + ' '.repeat(end - m.index);
+    from = end;
+    OWN_CLAUSE_OPENING.lastIndex = Math.max(end, afterOpening);
+  }
+  return out + text.slice(from);
+}
+
 /** What the want text explicitly requires: a place and/or a minimum experience. */
 export function extractConstraints(wants: Array<string | null | undefined>): WantConstraints {
   const text = wants.filter(Boolean).join('. ');
-  const location = locationTerms(text).filter(isResolvablePlace);
+  const location = locationTerms(withoutOwnWhereabouts(text)).filter(isResolvablePlace);
   return {
     location: location.length ? location : null,
     minYears: parseYears(text),

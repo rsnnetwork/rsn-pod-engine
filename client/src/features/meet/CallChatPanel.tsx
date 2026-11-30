@@ -13,7 +13,7 @@ import { FORMER_MEMBER } from '@/lib/former-member';
 import { localizeMeetingText } from '@/features/messages/scheduler-flow';
 import { localWhen } from '@/features/messages/SystemMessageCard';
 import type { DmMessage } from '@/features/messages/thread/dm-message';
-import { markThreadRead, useThreadMessages } from '@/features/messages/thread/useThreadMessages';
+import { useThreadMessages } from '@/features/messages/thread/useThreadMessages';
 import { useSendMessage } from '@/features/messages/thread/useSendMessage';
 import type { ConversationPartner } from '@/features/messages/thread/useConversationPartner';
 import { panelOrder, sendable, sendsOnKey } from './call-chat';
@@ -56,10 +56,8 @@ export default function CallChatPanel({ conversationId, open, onClose, partner, 
     listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [open, newest?.id]);
 
-  // A message the other person writes while the panel is open is read on arrival.
-  useEffect(() => {
-    if (open && newest && newest.fromUserId !== myUserId) markThreadRead(conversationId);
-  }, [open, newest?.id, newest?.fromUserId, myUserId, conversationId]); // eslint-disable-line react-hooks/exhaustive-deps -- the newest message's id stands for it
+  // A message the other person writes while the panel is open is read on arrival: useThreadMessages does it for every
+  // open thread (30 Nov 2026), with markRead following whether the panel is open.
 
   // From 640px the box is ready to type in; on a phone a tap on it opens the keyboard when the person wants it.
   useEffect(() => {

@@ -24,6 +24,7 @@ import GroupChatMark from './GroupChatMark';
 import ReportUserModal, { type ReportSubject } from '@/components/ReportUserModal';
 import { MENU_ITEM, MessageMoreButton, ThreadMoreMenu } from './thread/ThreadSafety';
 import { useChatPin } from './useChatPin';
+import { usePageSeen } from './usePageSeen';
 import { PIN_CHAT, UNPIN_CHAT } from './chat-pin';
 import {
   ACTION_BUTTON, BUBBLE_COLUMN, MessageActionBar, MessageActionSheet, PRESS_TARGET, ReplyActionButton,
@@ -49,17 +50,6 @@ import {
 const BACK = '-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 lg:hidden';
 /** How close to the end the member must be reading for a new message to scroll into view. */
 const NEAR_BOTTOM_PX = 80;
-
-/** Whether the page is in front of the member now: a tab in the background has not been read. */
-function usePageSeen(): boolean {
-  const [seen, setSeen] = useState(() => document.visibilityState === 'visible');
-  useEffect(() => {
-    const onChange = () => setSeen(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', onChange);
-    return () => document.removeEventListener('visibilitychange', onChange);
-  }, []);
-  return seen;
-}
 
 export default function GroupThread({ groupId }: { groupId: string }) {
   const myUserId = useAuthStore((s) => s.user?.id as string | undefined);

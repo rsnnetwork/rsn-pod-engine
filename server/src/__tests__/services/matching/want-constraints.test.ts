@@ -1639,3 +1639,43 @@ describe('a list joined by "and/or", and "the rest of the" before a region', () 
     }
   });
 });
+
+// ─── Where the member is, said in their own words, is not where the other person must be (30 Nov 2026) ─────────────
+//
+// The production sweep of 30 Nov: Q1 now takes up to 500 characters of the member's own words about who they want to
+// meet and why, and members say where they are while they do ("Grüße aus Berlin", "I am from Aarhus"). Every place after
+// "in", "from" or "aus" was read as a place the other person must be in, so For You showed only people in the member's
+// own town: usually nobody. A place in a clause about the member themself ("I'm from", "I live in", "we're a startup in",
+// "Grüße aus", "ich bin aus") is now left out, up to where the clause turns to what they want ("looking for", "suche").
+describe('a place the member gives about themself is no requirement', () => {
+  it.each([
+    'Grüße aus Berlin. people who keep rare hives',
+    'Grüße aus Århus. Leute, die Bienen halten',
+    'I am from Aarhus. Beekeepers with rare hives',
+    "I'm from Copenhagen and love meeting beekeepers",
+    'Hi, I’m Anna from Copenhagen. Beekeepers please',
+    'I live in Berlin, Germany. Beekeepers with rare hives',
+    "I'm based in London. Founders who keep bees",
+    "We're a small startup in Munich. People who keep bees",
+    'Greetings from Denmark! Beekeepers anywhere',
+    'Ich bin aus Köln. Imker mit seltenen Bienen',
+    'Ich wohne in Wien. Imker mit seltenen Bienen',
+    "I'm a German founder. Beekeepers with rare hives",
+  ])('"%s" names no place the other person must be in', (q1) => {
+    expect([q1, extractConstraints([q1]).location]).toEqual([q1, null]);
+  });
+
+  it.each([
+    ["I'm a founder from Berlin looking for engineers in Munich", ['munich']],
+    ["I'm from Aarhus and I'm looking for investors in Germany", ['germany']],
+    ['Ich bin aus Köln und suche Investoren in Berlin', ['berlin']],
+    ["We're a startup in Berlin looking for angels in London", ['london']],
+    ['I am looking for people in Berlin', ['berlin']],
+    ["I'm hiring engineers in Munich", ['munich']],
+    ['Investors from Germany', ['germany']],
+    ['Founders in Berlin who keep bees', ['berlin']],
+    ['Im DACH-Raum suche ich Investoren', ['dach']],
+  ] as Array<[string, string[]]>)('"%s" still asks for %j', (q1, places) => {
+    expect([q1, [...(extractConstraints([q1]).location ?? [])].sort()]).toEqual([q1, [...places].sort()]);
+  });
+});

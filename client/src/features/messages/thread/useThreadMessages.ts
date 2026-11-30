@@ -10,7 +10,9 @@ import { getSocket } from '@/lib/socket';
 import { E } from '@/realtime/entities';
 import { invalidateEntities } from '@/realtime/invalidate-entities';
 import { useAuthStore } from '@/stores/authStore';
+import { usePageSeen } from '../usePageSeen';
 import type { DmMessage } from './dm-message';
+import { newestUnreadFromOther } from './read-on-arrival';
 
 /** The tags the server sends for a read: the conversation, and the reader's Messages counts. */
 function readTags(conversationId: string): string[] {
@@ -37,7 +39,8 @@ export function markThreadRead(conversationId: string): void {
 
 /**
  * The thread's messages, newest first, as the server answers them. `markRead` (on unless switched off) marks the
- * conversation read when it opens; the call room's panel switches it off while it is closed.
+ * conversation read when it opens, and again when the other person's newer message arrives while the page is in front
+ * of the member; the call room's panel switches it off while it is closed.
  */
 export function useThreadMessages(conversationId: string | undefined, { markRead = true }: { markRead?: boolean } = {}) {
   const thread = useQuery({
@@ -52,6 +55,16 @@ export function useThreadMessages(conversationId: string | undefined, { markRead
     if (!conversationId || !markRead) return;
     markThreadRead(conversationId);
   }, [conversationId, markRead]);
+
+  // And again when the other person's newer message arrives while it is open and the page is in front of the member
+  // (30 Nov 2026, the production sweep: it stayed unread, "Messages, 8 unread", while the member was reading it).
+  const me = useAuthStore((s) => s.user?.id as string | undefined);
+  const pageSeen = usePageSeen();
+  const unreadId = newestUnreadFromOther(thread.data, me);
+  useEffect(() => {
+    if (!conversationId || !markRead || !pageSeen || !unreadId) return;
+    markThreadRead(conversationId);
+  }, [conversationId, markRead, pageSeen, unreadId]);
 
   return thread;
 }
