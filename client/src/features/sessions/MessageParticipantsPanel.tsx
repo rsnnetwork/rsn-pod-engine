@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { CheckCircle2, Loader2, MessageSquareText, Send, X } from 'lucide-react';
 import { POST_EVENT_MESSAGE_LIMITS } from '@rsn/shared';
@@ -116,11 +116,17 @@ function Composer({ sessionId, audience, open, onClose }: {
     setRefusal(null);
     onClose();
   };
+  // One message to everyone goes once: a second press before the button redraws as busy is ignored (30 Nov 2026, the
+  // pod chat's double send found by the production rerun; the same pattern here).
+  const sending = useRef(false);
   const submit = handleSubmit((values) => {
+    if (sending.current) return;
+    sending.current = true;
     setRefusal(null);
     send.mutate(values, {
       onSuccess: () => { reset(); onClose(); },
       onError: (err) => setRefusal(sendErrorSentence(err)),
+      onSettled: () => { sending.current = false; },
     });
   });
 

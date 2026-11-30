@@ -409,12 +409,18 @@ function GroupComposer({ groupId, replyTarget, onReplyDone, boxRef }: {
   const typed = content.trim().length > 0;
   const field = register('content');
 
+  // A second press can come before the button redraws as busy (a fast double click), when send.isPending is still
+  // false for it: the ref holds the send from the moment it starts until it settles (30 Nov 2026, production rerun:
+  // a double click sent the message twice).
+  const sending = useRef(false);
   const submit = handleSubmit((values) => {
-    if (send.isPending) return;
+    if (sending.current) return;
+    sending.current = true;
     setEmojiOpen(false);
     send.mutate({ ...values, replyToId: replyTarget?.id ?? null }, {
       onSuccess: () => { reset({ content: '' }); onReplyDone(); },
       onError: (err) => addToast(groupErrorSentence(err, SEND_FAILED), 'error'),
+      onSettled: () => { sending.current = false; },
     });
   });
 
