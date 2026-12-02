@@ -70,7 +70,10 @@ describe('the Meet sheet opens on the member\'s saved request', () => {
       default: ({ open, children, footer }: { open: boolean; children?: ReactNode; footer?: ReactNode }) => (open ? createElement('div', null, children, footer) : null),
     },
     '../api': { errorMessage: () => '', reasonKeys: { all: ['reason'] }, sendMeetRequest: () => Promise.resolve() },
-    './useMeetDefaults': { useMeetDefaults: () => ({ data: saved }) },
+    './useMeetDefaults': { useMeetDefaults: () => ({ data: saved }), MEET_REQUEST_LINK: '/profile/edit#meeting-request' },
+    'react-router-dom': {
+      Link: ({ to, children, className }: { to: string; children?: ReactNode; className?: string }) => createElement('a', { href: to, className }, children),
+    },
   }).default as (props: Record<string, unknown>) => JSX.Element;
   const draw = (saved: { note: string | null; format: string | null } | undefined, displayName = 'Shradha Adhikari') =>
     renderToStaticMarkup(createElement(sheet(saved), { person: { userId: 'u1', displayName }, onClose: () => undefined }));
@@ -88,6 +91,22 @@ describe('the Meet sheet opens on the member\'s saved request', () => {
       expect(html).toContain(`>${REASON_NOTE('Shradha')}</textarea>`);
       expect(html).toMatch(/<option value="video_20" selected="">20 minute video conversation<\/option>/);
     }
+  });
+
+  // Stefan, 1 Dec 2026, from the Meet window: "I would like to change my preferences for 'why now' and preferred format,
+  // a place on my profile where I can make 'my way'". The place existed (Edit profile, 21 Nov) but he never found it at
+  // the foot of the page: the window itself now leads there, and the link lands on the section, not the top of the page.
+  it('leads to the standard message on Edit profile: "Set" while none is saved, "Change" once one is', () => {
+    const none = draw({ note: null, format: null });
+    expect(none).toMatch(/<a[^>]*href="\/profile\/edit#meeting-request"[^>]*>Set your standard message and format<\/a>/);
+    const mine = draw({ note: 'Hi {first}, coffee?', format: 'coffee' });
+    expect(mine).toMatch(/<a[^>]*href="\/profile\/edit#meeting-request"[^>]*>Change your standard message and format<\/a>/);
+    expect(mine).toMatch(/<a[^>]*class="[^"]*min-h-\[44px\]/);
+    expect(readClientSource('features/reason/human/MeetSheet.tsx')).toMatch(/to=\{MEET_REQUEST_LINK\} onClick=\{onClose\}/);
+    const section = readClientSource('features/profile/MeetRequestSection.tsx');
+    expect(section).toMatch(/id=\{MEET_REQUEST_ANCHOR\}/);
+    expect(section).toMatch(/hash !== `#\$\{MEET_REQUEST_ANCHOR\}`/);
+    expect(readClientSource('features/reason/human/useMeetDefaults.ts')).toMatch(/export const MEET_REQUEST_LINK = `\/profile\/edit#\$\{MEET_REQUEST_ANCHOR\}`;/);
   });
 
   it('sends the note with any {first} made out, so nobody ever reads "{first}"', () => {
@@ -164,7 +183,10 @@ describe('the "Your meeting request" section on Edit profile', () => {
     '@/stores/authStore': { useAuthStore: (sel: (s: { user: { id: string } }) => unknown) => sel({ user: { id: 'u-me' } }) },
     '@/stores/toastStore': { useToastStore: (sel: (s: { addToast: () => void }) => unknown) => sel({ addToast: () => undefined }) },
     '@/features/reason/errors': { errorMessage: () => '' },
-    '@/features/reason/human/useMeetDefaults': { meetDefaultsKey: (id: string) => ['meet-defaults', id], useMeetDefaults: () => data },
+    '@/features/reason/human/useMeetDefaults': {
+      meetDefaultsKey: (id: string) => ['meet-defaults', id], useMeetDefaults: () => data, MEET_REQUEST_ANCHOR: 'meeting-request',
+    },
+    'react-router-dom': { useLocation: () => ({ hash: '' }) },
     ...extra,
   });
   const draw = (data: unknown) => {

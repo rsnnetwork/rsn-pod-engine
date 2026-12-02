@@ -15,6 +15,10 @@ export interface MeetDefaults {
   format: MeetingFormat | null;
 }
 
+/** Where "Your meeting request" sits on Edit profile; the Meet sheet links straight to it (Stefan, 1 Dec 2026). */
+export const MEET_REQUEST_ANCHOR = 'meeting-request';
+export const MEET_REQUEST_LINK = `/profile/edit#${MEET_REQUEST_ANCHOR}`;
+
 export const meetDefaultsKey = (userId: string | undefined) => ['meet-defaults', userId] as const;
 
 export function useMeetDefaults() {

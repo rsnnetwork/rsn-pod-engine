@@ -1,7 +1,8 @@
 // "Your meeting request" on Edit profile (Stefan, 21 Nov 2026): the note every meeting request of the member's starts
 // with, and the format it proposes. The Meet sheet opens on both (still changeable for each request). Its own form and
 // its own Save, beside the profile form: it saves only these two, so it never writes over the profile's fields.
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
@@ -16,7 +17,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
 import { errorMessage } from '@/features/reason/errors';
 import { FIRST_NAME_TOKEN, MEET_NOTE_EXAMPLE } from '@/features/reason/human/meet-note';
-import { meetDefaultsKey, useMeetDefaults } from '@/features/reason/human/useMeetDefaults';
+import { MEET_REQUEST_ANCHOR, meetDefaultsKey, useMeetDefaults } from '@/features/reason/human/useMeetDefaults';
 import {
   MEET_REQUEST_SAVE_FAILED, meetRequestBody, meetRequestFieldError, meetRequestSchema, meetRequestValues,
   type MeetRequestValues,
@@ -42,6 +43,16 @@ export default function MeetRequestSection() {
   // The form follows what is saved (a save made on another device arrives as user:<you>) until the member starts
   // changing it; their unsaved words are never put back.
   const { data } = saved;
+
+  // Opened from the Meet sheet's link (#meeting-request): the page comes to this section once it has its saved values.
+  const { hash } = useLocation();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (hash !== `#${MEET_REQUEST_ANCHOR}` || saved.isPending || scrolledFor.current === hash) return;
+    scrolledFor.current = hash;
+    cardRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [hash, saved.isPending]);
   useEffect(() => {
     if (data && !form.formState.isDirty) reset(meetRequestValues(data));
   }, [data, form, reset]);
@@ -67,6 +78,7 @@ export default function MeetRequestSection() {
   const submit = handleSubmit((values) => { if (!save.isPending) save.mutate(values); });
 
   return (
+    <div ref={cardRef} id={MEET_REQUEST_ANCHOR} className="scroll-mt-24">
     <Card className="animate-fade-in-up" data-testid="meet-request-section">
       <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-gray-800">
         <Send className="h-5 w-5 text-rsn-red" aria-hidden="true" /> Your meeting request
@@ -139,5 +151,6 @@ export default function MeetRequestSection() {
         </form>
       )}
     </Card>
+    </div>
   );
 }

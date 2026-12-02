@@ -1,13 +1,14 @@
 // The v4 prototype's Meet modal: a "Why now?" note and a preferred format, sent as a meeting request.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { MEET_NOTE_MAX, MEETING_FORMATS, type MeetingFormat } from '@rsn/shared';
 import { cn } from '@/lib/utils';
 import { useToastStore } from '@/stores/toastStore';
 import Sheet from '../ui/Sheet';
 import { errorMessage, reasonKeys, sendMeetRequest } from '../api';
 import { fillFirstName, startingMeetNote } from './meet-note';
-import { useMeetDefaults } from './useMeetDefaults';
+import { MEET_REQUEST_LINK, useMeetDefaults } from './useMeetDefaults';
 
 const DEFAULT_FORMAT: MeetingFormat = 'video_20';
 const CANCEL = 'min-h-[44px] rounded-[11px] border border-reason-line px-4 text-[14px] font-bold';
@@ -141,6 +142,10 @@ export default function MeetSheet({ person, onClose }: Props) {
           {MEETING_FORMATS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
         </select>
       </label>
+      {/* Stefan, 1 Dec 2026: the standard message and format live on Edit profile, and he looked for them here. */}
+      <Link to={MEET_REQUEST_LINK} onClick={onClose} className="mt-1 inline-flex min-h-[44px] items-center text-[13px] font-bold text-reason-red underline-offset-2 hover:underline">
+        {saved?.note || saved?.format ? 'Change' : 'Set'} your standard message and format
+      </Link>
       {error && <p ref={errorLine} role="alert" className="mt-3 text-[13px] text-reason-red">{error}</p>}
     </Sheet>
   );

@@ -59,7 +59,8 @@ describe('the Meet sheet\'s default note', () => {
     },
     '../api': { errorMessage: () => '', reasonKeys: { all: ['reason'] }, sendMeetRequest: () => Promise.resolve() },
     // A member who saved no standard message (21 Nov 2026): the sheet opens on REASON's own.
-    './useMeetDefaults': { useMeetDefaults: () => ({ data: { note: null, format: null } }) },
+    './useMeetDefaults': { useMeetDefaults: () => ({ data: { note: null, format: null } }), MEET_REQUEST_LINK: '/profile/edit#meeting-request' },
+    'react-router-dom': { Link: ({ to, children }: { to: string; children?: ReactNode }) => createElement('a', { href: to }, children) },
   }).default as (props: Record<string, unknown>) => JSX.Element;
   const draw = (person: { userId: string; displayName: string } | null) =>
     renderToStaticMarkup(createElement(sheet(), { person, onClose: () => undefined }));
