@@ -23,6 +23,7 @@ import {
 import {
   VOICE_NOTE_MAX_MS, VOICE_NOTE_COUNTDOWN_MS, VOICE_NOTE_UPLOAD_LIMIT_MS, VOICE_COPY, formatClock, recordingClock,
   playbackClock, voiceTotalMs, knownDurationMs, isOverCap, micErrorSentence, needsLengthProbe, LENGTH_PROBE_SEC,
+  VOICE_NOTE_MIN_MS, uploadedSeconds, isUnbelievableLength,
 } from '../../../../client/src/features/messages/voice/voice-note';
 import { createVoiceRecorder, pickRecordingType, type MediaRecorderLike, type RecorderDeps, type StreamLike } from '../../../../client/src/features/messages/voice/voice-recorder';
 import { iconStandIns, loadClientModule, readClientSource } from './load-client-module';
@@ -235,7 +236,8 @@ describe('the recording cap is one constant: 60 seconds, a countdown in the last
   it('the upload check allows the stop\'s moment of lag past the cap and no more', () => {
     const lib = readClientSource('lib/cloudinary.ts');
     expect(VOICE_NOTE_UPLOAD_LIMIT_MS).toBe(65_000);
-    expect(lib).toMatch(/import \{ VOICE_COPY, VOICE_NOTE_UPLOAD_LIMIT_MS \} from '@\/features\/messages\/voice\/voice-note';/);
+    expect(lib).toMatch(/import \{ VOICE_COPY, VOICE_NOTE_UPLOAD_LIMIT_MS, uploadedSeconds \} from '@\/features\/messages\/voice\/voice-note';/);
+    expect(lib).toMatch(/durationSec: uploadedSeconds\(body\.duration, durationMs\),/);
     expect(lib).toMatch(/export const MAX_AUDIO_DURATION_MS = VOICE_NOTE_UPLOAD_LIMIT_MS;/);
     expect(lib).toMatch(/message: VOICE_COPY\.tooLong/);
     // The server cannot measure the file: it checks the reported length (routes/dm.ts), said where the cap is enforced.
@@ -279,6 +281,32 @@ describe('playback shows total length, elapsed time and progress, and stops at t
     expect(knownDurationMs({ durationMs: Number.NaN, durationSec: 7.5 })).toBe(7_500);
     expect(knownDurationMs({})).toBeNull();
     expect(knownDurationMs(null)).toBeNull();
+  });
+
+  // Shirley Palmer, 1 Dec 2026: her voice notes reached people as a second or so. Every note sent before 11 Nov
+  // carries only Cloudinary's seconds, and Cloudinary reads a MediaRecorder webm (no length in its header) as 0.001 s.
+  // Taken as the note's length, the player stopped it a second in, though the files are whole (38 s, 12 s, 5 s).
+  it('a stored length shorter than any voice note is no length: the player works the file\'s own out instead', () => {
+    expect(knownDurationMs({ durationSec: 0.001 })).toBeNull();
+    expect(knownDurationMs({ durationMs: 3_933, durationSec: 0.001 })).toBe(3_933);
+    expect(knownDurationMs({ durationMs: 1 })).toBeNull();
+    expect(knownDurationMs({ durationSec: VOICE_NOTE_MIN_MS / 1000 })).toBe(VOICE_NOTE_MIN_MS);
+    // The file says the same: Chrome's recorder writes 1 ms into the webm header. A header that short is no length
+    // either, so the clock has no total, nothing stops the note early, and it plays to its real end.
+    expect(voiceTotalMs(0.001, knownDurationMs({ durationSec: 0.001 }))).toBeNull();
+    expect(isUnbelievableLength(0.001)).toBe(true);
+    expect(isUnbelievableLength(2.34)).toBe(false);
+    expect(isUnbelievableLength(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(playbackClock(30, null)).toEqual({ label: '0:30', elapsedMs: 30_000, progress: 0, overran: false });
+    const player = readClientSource('features/messages/voice/VoiceNotePlayer.tsx');
+    expect(player).toMatch(/if \(lengthUntrusted\.current\) return;/);
+    expect(player).toMatch(/!probing\.current && durationMs === null && isUnbelievableLength\(a\.duration\)/);
+  });
+
+  it('an upload keeps Cloudinary\'s seconds only when they are a real length, else the recorder\'s measure', () => {
+    expect(uploadedSeconds(0.001, 37_980)).toBe(37.98);
+    expect(uploadedSeconds(undefined, 12_060)).toBe(12.06);
+    expect(uploadedSeconds(12.4, 12_000)).toBe(12.4);
   });
 
   it('a file with no length known anywhere is probed once (seek far past the end, then back); one with a known length never', () => {

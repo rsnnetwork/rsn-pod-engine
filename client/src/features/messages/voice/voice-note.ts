@@ -67,17 +67,37 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
  */
 export function voiceTotalMs(elementDurationSec: number | null | undefined, knownMs: number | null | undefined): number | null {
   if (positive(knownMs)) return Math.round(knownMs);
-  return positive(elementDurationSec) ? Math.round(elementDurationSec * 1000) : null;
+  return positive(elementDurationSec) ? realLengthMs(elementDurationSec * 1000) : null;
 }
 
 /**
+ * A file that names a length no voice note can have. Chrome's recorder writes 1 ms into the webm header (Cloudinary then
+ * reports 0.001 s), and the browser believes the header until it has played the note through. Such a file is played to
+ * its own end with no total shown, and never stopped at the length it names (Shirley Palmer, 1 Dec 2026).
+ */
+export function isUnbelievableLength(elementDurationSec: number): boolean {
+  return Number.isFinite(elementDurationSec) && elementDurationSec * 1000 < VOICE_NOTE_MIN_MS;
+}
+
+/** A length no voice note can have (shorter than the shortest one kept) is not a length. */
+const realLengthMs = (ms: unknown): number | null =>
+  positive(ms) && ms >= VOICE_NOTE_MIN_MS ? Math.round(ms) : null;
+
+/**
  * The length a sent note was stored with: the recorder's own measure (durationMs, since 11 Nov 2026), else Cloudinary's
- * (durationSec, every note before then), else null.
+ * (durationSec, every note before then), else null, and then the player works out the file's own. Cloudinary reads a
+ * webm fresh from MediaRecorder, which has no length in its header, as 0.001 s; taken as the length, the player stopped
+ * the note a second in (Shirley Palmer, 1 Dec 2026). So a stored length shorter than any voice note counts as none.
  */
 export function knownDurationMs(meta: { durationMs?: number; durationSec?: number } | null | undefined): number | null {
-  if (positive(meta?.durationMs)) return Math.round(meta!.durationMs!);
   const sec = meta?.durationSec;
-  return positive(sec) ? Math.round(sec * 1000) : null;
+  return realLengthMs(meta?.durationMs) ?? (positive(sec) ? realLengthMs(sec * 1000) : null);
+}
+
+/** The seconds an upload is stored with: Cloudinary's when they are a real length, else the recorder's measure. */
+export function uploadedSeconds(cloudinarySec: number | undefined, recordedMs: number): number {
+  const theirs = positive(cloudinarySec) ? realLengthMs(cloudinarySec * 1000) : null;
+  return theirs !== null ? cloudinarySec! : Math.round(recordedMs) / 1000;
 }
 
 /**

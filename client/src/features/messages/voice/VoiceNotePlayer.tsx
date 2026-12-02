@@ -6,7 +6,7 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { Mic, Pause, Play } from 'lucide-react';
-import { LENGTH_PROBE_SEC, VOICE_COPY, needsLengthProbe, playbackClock, voiceTotalMs } from './voice-note';
+import { LENGTH_PROBE_SEC, VOICE_COPY, isUnbelievableLength, needsLengthProbe, playbackClock, voiceTotalMs } from './voice-note';
 
 interface Props {
   /** null until the address is ready (a draft's is made after its first render): the button waits, nothing loads. */
@@ -26,6 +26,9 @@ export default function VoiceNotePlayer({ src, durationMs, tone, testId, status 
   const [fileSec, setFileSec] = useState<number | null>(null);
   // While the browser is made to work out a length it did not know (needsLengthProbe), its jump to the end is not shown.
   const probing = useRef(false);
+  // A file naming a length no note can have (Chrome's recorder writes 1 ms into the header) and none known with it: its
+  // lengths are ignored until it has played through, so nothing stops it early; then the length it played is its total.
+  const lengthUntrusted = useRef(false);
   const total = voiceTotalMs(fileSec, durationMs);
   const clock = playbackClock(currentSec, total);
 
@@ -38,6 +41,11 @@ export default function VoiceNotePlayer({ src, durationMs, tone, testId, status 
   };
 
   const onLength = (a: HTMLAudioElement) => {
+    if (lengthUntrusted.current) return;
+    if (!probing.current && durationMs === null && isUnbelievableLength(a.duration)) {
+      lengthUntrusted.current = true;
+      return;
+    }
     if (!probing.current && needsLengthProbe(a.duration, durationMs)) {
       probing.current = true;
       a.currentTime = LENGTH_PROBE_SEC;
@@ -56,6 +64,18 @@ export default function VoiceNotePlayer({ src, durationMs, tone, testId, status 
     const next = playbackClock(a.currentTime, total);
     if (next.overran) { a.pause(); setCurrentSec(total! / 1000); return; }
     setCurrentSec(a.currentTime);
+  };
+
+  const onEnded = (a: HTMLAudioElement) => {
+    setPlaying(false);
+    if (lengthUntrusted.current) {
+      lengthUntrusted.current = false;
+      const played = Math.max(a.currentTime, Number.isFinite(a.duration) ? a.duration : 0);
+      setFileSec(played);
+      setCurrentSec(played);
+      return;
+    }
+    setCurrentSec(total !== null ? total / 1000 : currentSec);
   };
 
   const track = tone === 'draft' ? 'bg-amber-100' : 'bg-gray-200';
@@ -97,7 +117,7 @@ export default function VoiceNotePlayer({ src, durationMs, tone, testId, status 
         onTimeUpdate={onTime}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onEnded={() => { setPlaying(false); setCurrentSec(total !== null ? total / 1000 : currentSec); }}
+        onEnded={(e) => onEnded(e.currentTarget)}
       />}
     </div>
   );

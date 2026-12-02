@@ -19,7 +19,7 @@
 //   3. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET
 //      in Vercel project env → Production. Redeploy.
 
-import { VOICE_COPY, VOICE_NOTE_UPLOAD_LIMIT_MS } from '@/features/messages/voice/voice-note';
+import { VOICE_COPY, VOICE_NOTE_UPLOAD_LIMIT_MS, uploadedSeconds } from '@/features/messages/voice/voice-note';
 
 const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined;
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string | undefined;
@@ -223,7 +223,7 @@ export async function uploadAudioToCloudinary(
           };
           resolve({
             url: body.secure_url,
-            durationSec: body.duration ?? Math.round(durationMs / 1000),
+            durationSec: uploadedSeconds(body.duration, durationMs),
             bytes: body.bytes,
             format: body.format,
           });
