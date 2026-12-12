@@ -151,9 +151,15 @@ function EmailPacingCard() {
             label="Weekly digest"
             description="A Monday morning email with your week on REASON, what's coming up, and people worth meeting."
           />
+          <Toggle
+            enabled={prefs.person_suggestions !== false}
+            onToggle={() => { if (!saving) set('person_suggestions', prefs.person_suggestions === false); }}
+            label="People worth meeting"
+            description="Now and then, on a Tuesday or Thursday, an email about one person we think you should meet, and why."
+          />
         </div>
       ) : (
-        <PrefsPlaceholder rows={3} failed={failed} announce onRetry={retry} />
+        <PrefsPlaceholder rows={4} failed={failed} announce onRetry={retry} />
       )}
     </Card>
   );

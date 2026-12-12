@@ -381,6 +381,16 @@ const cases: EmailCase[] = [
     run: () => emailService.sendWeeklyDigestEmail('delivered+ana@resend.dev', weeklyDigest),
   },
   {
+    fn: 'sendPersonSuggestionEmail', label: 'someone worth meeting (11 Dec 2026)', subject: 'Someone worth meeting: Stefan Avivson',
+    brandLine: MEET,
+    says: ['based on your answers we think you should meet Stefan Avivson'],
+    run: () => emailService.sendPersonSuggestionEmail('delivered+ana@resend.dev', {
+      recipientName: 'Ana', personName: 'Stefan Avivson', personFirstName: 'Stefan', roleLine: 'Author', reason: 'You are both authors',
+      theyCanBring: null, avatarUrl: null, profileUrl: 'https://app.rsn.network/people/u1?from=For%20You', forYouUrl: 'https://app.rsn.network/',
+      settingsUrl: 'https://app.rsn.network/settings', unsubscribeUrl: 'https://api.rsn.network/api/email/unsubscribe/suggestions?token=abc',
+    }),
+  },
+  {
     fn: 'sendEmailChangedNoticeEmail', label: 'the email changed notice', subject: 'Your REASON sign-in email was changed',
     says: ["Your REASON sign-in email was changed to n•••@example.org. If this wasn't you, contact REASON support straight away."],
     run: () => emailService.sendEmailChangedNoticeEmail('delivered+ana@resend.dev', { maskedNew: 'n•••@example.org' }),

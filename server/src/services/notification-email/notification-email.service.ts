@@ -384,9 +384,10 @@ export async function flushMember(userId: string, now: Date = new Date()): Promi
       [rows.map((r) => r.id)],
     )).rows.map((r) => r.id));
     const localDay = member?.local_day ?? now.toISOString().slice(0, 10);
+    // A "You should meet …" email sent today counts too (11 Dec 2026), so the day's total stays within the member's maximum.
     const counted = await client.query<{ n: string }>(
       `SELECT COUNT(*)::text AS n FROM notification_email_deliveries
-        WHERE user_id = $1 AND kind = 'instant' AND local_day = $2::date AND status IN ('sending', 'sent')`,
+        WHERE user_id = $1 AND kind IN ('instant', 'suggestion') AND local_day = $2::date AND status IN ('sending', 'sent')`,
       [userId, localDay],
     );
     const plan = planFlush({

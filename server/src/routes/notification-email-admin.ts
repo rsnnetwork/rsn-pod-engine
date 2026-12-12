@@ -15,11 +15,13 @@ import { validate } from '../middleware/validate';
 import { digestSampleLimiter } from '../middleware/rateLimit';
 import { AppError } from '../middleware/errors';
 import { sendDigestSample } from '../services/notification-email/notification-digest.service';
+import { sendPersonSuggestionSample } from '../services/notification-email/person-suggestion.service';
 import { maskAddress } from '../services/identity/reserved-address';
 
 const router = Router();
 
-export const sampleSchema = z.object({ kind: z.enum(['weekly', 'daily']) });
+// 'suggestion' (11 Dec 2026): one "You should meet …" email, from the admin's own For You.
+export const sampleSchema = z.object({ kind: z.enum(['weekly', 'daily', 'suggestion']) });
 
 router.post(
   '/sample',
@@ -29,7 +31,9 @@ router.post(
   validate(sampleSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await sendDigestSample(req.user!.userId, req.body.kind);
+      const result = req.body.kind === 'suggestion'
+        ? await sendPersonSuggestionSample(req.user!.userId)
+        : await sendDigestSample(req.user!.userId, req.body.kind);
       if (!result.sent) {
         throw new AppError(503, ErrorCodes.SERVICE_UNAVAILABLE, 'The sample could not be sent just now. Please try again in a moment.');
       }

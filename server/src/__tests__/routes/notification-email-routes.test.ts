@@ -45,11 +45,18 @@ jest.mock('../../services/notification-email/notification-digest.service', () =>
   return { ...actual, sendDigestSample: (...a: unknown[]) => mockSample(...a), __esModule: true };
 });
 
+const mockSuggestionSample = jest.fn();
+jest.mock('../../services/notification-email/person-suggestion.service', () => {
+  const actual = jest.requireActual('../../services/notification-email/person-suggestion.service');
+  return { ...actual, sendPersonSuggestionSample: (...a: unknown[]) => mockSuggestionSample(...a), __esModule: true };
+});
+
 import unsubscribeRoutes from '../../routes/email-unsubscribe';
 import adminSampleRoutes from '../../routes/notification-email-admin';
 import prefsRoutes from '../../routes/notification-prefs';
 import { errorHandler } from '../../middleware/errorHandler';
 import { mintUnsubscribeToken } from '../../services/notification-email/notification-digest.service';
+import { mintSuggestionUnsubscribeToken } from '../../services/notification-email/person-suggestion.service';
 
 const app = express();
 app.use(express.json());
@@ -105,7 +112,52 @@ describe('the weekly email\'s unsubscribe link', () => {
   });
 });
 
+describe('the "People worth meeting" unsubscribe link (11 Dec 2026)', () => {
+  const url = (token: string) => `/api/email/unsubscribe/suggestions?token=${encodeURIComponent(token)}`;
+
+  it('opening the link shows one button and changes nothing', async () => {
+    const res = await request(app).get(url(mintSuggestionUnsubscribeToken('ana')));
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Stop these emails?');
+    expect(res.text).toContain('>Stop these emails</button>');
+    expect(res.text).toContain('<form method="post" action="https://api.rsn.network/api/email/unsubscribe/suggestions?token=');
+    expect(mockUpdatePrefs).not.toHaveBeenCalled();
+  });
+
+  it('the button, or a mail app\'s one-click POST, switches "People worth meeting" off only, and tells the member\'s Settings', async () => {
+    const res = await request(app).post(url(mintSuggestionUnsubscribeToken('ana'))).type('form').send('List-Unsubscribe=One-Click');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('You will no longer get emails about people worth meeting.');
+    expect(mockUpdatePrefs).toHaveBeenCalledWith('ana', { person_suggestions: false });
+    expect(mockEmit).toHaveBeenCalledWith('io', ['ana'], ['user:ana:notification-prefs']);
+  });
+
+  it('the weekly email\'s token cannot switch this off, nor this token the weekly one', async () => {
+    expect((await request(app).post(url(mintUnsubscribeToken('ana')))).status).toBe(400);
+    expect((await request(app).post(`/api/email/unsubscribe/weekly?token=${encodeURIComponent(mintSuggestionUnsubscribeToken('ana'))}`)).status).toBe(400);
+    expect(mockUpdatePrefs).not.toHaveBeenCalled();
+  });
+
+  it('a sign-in token or nonsense gets the calm page and changes nothing', async () => {
+    for (const t of [tokenFor('member', 'ana'), 'abc']) {
+      const post = await request(app).post(url(t));
+      expect(post.status).toBe(400);
+      expect(post.text).toContain('This link has expired');
+    }
+    expect(mockUpdatePrefs).not.toHaveBeenCalled();
+  });
+});
+
 describe('the admin\'s sample', () => {
+  it('"suggestion" sends one "People worth meeting" from the admin\'s own For You (11 Dec 2026)', async () => {
+    mockSuggestionSample.mockResolvedValue({ sent: true, to: 'ana@getreason.app', example: true });
+    const res = await request(app).post('/api/admin/notification-email/sample').set('Authorization', `Bearer ${tokenFor('admin')}`).send({ kind: 'suggestion' });
+    expect(res.status).toBe(200);
+    expect(mockSuggestionSample).toHaveBeenCalledWith('u-1');
+    expect(mockSample).not.toHaveBeenCalled();
+    expect(res.body.data.example).toBe(true);
+  });
+
   it('is for admins only', async () => {
     const res = await request(app).post('/api/admin/notification-email/sample').set('Authorization', `Bearer ${tokenFor('member')}`).send({ kind: 'weekly' });
     expect(res.status).toBe(403);

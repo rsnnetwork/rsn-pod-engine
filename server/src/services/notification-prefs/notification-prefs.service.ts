@@ -34,6 +34,8 @@ export interface NotificationPrefs {
   email_max_per_day: EmailMaxPerDay;
   /** "Your week on REASON", Monday mornings. */
   weekly_digest: boolean;
+  /** "You should meet …" (11 Dec 2026): one person For You suggests, Tuesday and Thursday mornings at most. */
+  person_suggestions: boolean;
 }
 
 type BooleanPrefKey = { [K in keyof NotificationPrefs]: NotificationPrefs[K] extends boolean ? K : never }[keyof NotificationPrefs];
@@ -58,6 +60,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   email_away_only: true,
   email_max_per_day: 3,
   weekly_digest: true,
+  person_suggestions: true,
 };
 
 const BOOLEAN_KEYS = (Object.keys(DEFAULT_PREFS) as (keyof NotificationPrefs)[])

@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { SIGN_IN_CODE_TTL_MINUTES } from '../identity/sign-in-code';
 import { ErrorCodes, formatEventTime } from '@rsn/shared';
 import { AppError } from '../../middleware/errors';
+import type { PersonSuggestionEmailData } from '../notification-email/person-suggestion.rules';
 
 let resend: Resend | null = null;
 
@@ -1574,6 +1575,55 @@ export function buildWeeklyDigestEmail(data: WeeklyDigestEmailData): { subject: 
 /** With List-Unsubscribe (and the one-click POST of RFC 8058), so a mail app can offer its own Unsubscribe. */
 export async function sendWeeklyDigestEmail(to: string, data: WeeklyDigestEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildWeeklyDigestEmail(data);
+  return sendEmail({
+    to, subject, html, text,
+    headers: { 'List-Unsubscribe': `<${data.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+  });
+}
+
+// ─── "You should meet …" (Shradha, 11 Dec 2026) ─────────────────────────────────────────────────────────────
+// One person For You suggests, with its own reason, sent at most on a Tuesday and a Thursday morning
+// (person-suggestion.service.ts). The button opens their profile, where the member can ask to meet, save them, or say
+// they are not for them. With List-Unsubscribe, as the weekly email.
+
+export function buildPersonSuggestionEmail(d: PersonSuggestionEmailData): { subject: string; html: string; text: string } {
+  const subject = `Someone worth meeting: ${d.personName}`;
+  const photo = d.avatarUrl
+    ? `<img src="${escapeAttr(d.avatarUrl)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border-radius:12px;object-fit:cover;margin:0 auto 12px auto;" />`
+    : '';
+  const block = (title: string, body: string) =>
+    `<p style="color:#1a1a2e;font-size:14px;font-weight:700;margin:18px 0 4px 0;">${escapeHtml(title)}</p><p style="color:#374151;font-size:15px;line-height:1.6;margin:0;">${escapeHtml(body)}</p>`;
+  const body = `
+          <p style="color:#6b7280;font-size:14px;margin:0 0 24px 0;text-align:center;">Someone worth meeting</p>
+          <p style="color:#1a1a2e;font-size:16px;line-height:1.6;margin:0 0 20px 0;">Hi ${escapeHtml(d.recipientName)}, based on your answers we think you should meet ${escapeHtml(d.personName)}.</p>
+          <div style="border:1px solid #e5e7eb;border-radius:12px;padding:20px;">
+            <div style="text-align:center;">
+              ${photo}
+              <p style="color:#1a1a2e;font-size:18px;font-weight:700;margin:0;">${escapeHtml(d.personName)}</p>
+              ${d.roleLine ? `<p style="color:#6b7280;font-size:14px;margin:4px 0 0 0;">${escapeHtml(d.roleLine)}</p>` : ''}
+            </div>
+            ${d.reason ? block('Why you should meet', d.reason) : ''}
+            ${d.theyCanBring ? block('They can bring', d.theyCanBring) : ''}
+          </div>
+          <div style="text-align:center;margin:24px 0 8px 0;"><a href="${escapeAttr(d.profileUrl)}" style="${DIGEST_BUTTON}">See ${escapeHtml(d.personFirstName)}'s profile</a></div>
+          <p style="color:#6b7280;font-size:14px;line-height:1.6;text-align:center;margin:12px 0 0 0;">On the profile you can ask to meet, save them for later, or tell us they are not for you.</p>
+          <p style="text-align:center;margin:8px 0 0 0;"><a href="${escapeAttr(d.forYouUrl)}" style="${DIGEST_FOOTER_LINK}color:#DE322E;">See everyone we suggest for you</a></p>`;
+  const footer = `${settingsFooter('You are receiving this because "People worth meeting" is on in your email settings.', d.settingsUrl)}<br><a href="${escapeAttr(d.unsubscribeUrl)}" style="${DIGEST_FOOTER_LINK}">Stop these emails</a>`;
+  const html = digestPage(subject, body, footer);
+  const lines = [
+    `Hi ${d.recipientName}, based on your answers we think you should meet ${d.personName}${d.roleLine ? ` (${d.roleLine})` : ''}.`,
+    d.reason ? `Why you should meet: ${d.reason}` : null,
+    d.theyCanBring ? `They can bring: ${d.theyCanBring}` : null,
+    `See ${d.personFirstName}'s profile: ${d.profileUrl}`,
+    `Everyone we suggest for you: ${d.forYouUrl}`,
+    `Choose how often REASON emails you: ${d.settingsUrl}\nStop these emails: ${d.unsubscribeUrl}`,
+    'REASON — Meet people you have a reason to know.',
+  ].filter((l): l is string => l !== null);
+  return { subject, html, text: lines.join('\n\n') };
+}
+
+export async function sendPersonSuggestionEmail(to: string, data: PersonSuggestionEmailData): Promise<SendEmailResult> {
+  const { subject, html, text } = buildPersonSuggestionEmail(data);
   return sendEmail({
     to, subject, html, text,
     headers: { 'List-Unsubscribe': `<${data.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },

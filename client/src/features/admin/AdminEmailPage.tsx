@@ -34,13 +34,15 @@ const EMAIL_TYPE_LABELS: Record<string, { label: string; description: string }> 
   // Seeded by migration 160 (22 Nov 2026): the next-morning email and the Monday digest.
   daily_digest:           { label: 'Yesterday on REASON', description: 'Sent the next morning to a member who reached their most emails a day, with what is still unread' },
   weekly_digest:          { label: 'Weekly Digest', description: 'Sent on Monday mornings: the member\'s week, what is coming up on REASON, and people worth meeting. Send yourself a sample before switching it on' },
+  // Seeded by migration 164 (11 Dec 2026, Shradha): one For You person by email, with the reason.
+  person_suggestion:      { label: 'People Worth Meeting', description: 'Sent on Tuesday and Thursday mornings at most: one person For You suggests, and why. Never the same person twice, and it counts towards each member\'s most emails a day. Send yourself a sample before switching it on' },
 };
 
 /** Send one sample of the daily or weekly email to the signed-in admin's own address (22 Nov 2026). */
 function DigestSampleCard() {
   const { addToast } = useToastStore();
   const sample = useMutation({
-    mutationFn: (kind: 'weekly' | 'daily') =>
+    mutationFn: (kind: 'weekly' | 'daily' | 'suggestion') =>
       api.post('/admin/notification-email/sample', { kind }).then(r => r.data.data as { sentTo: string; example: boolean }),
     onSuccess: (data) => addToast(
       data.example ? `Sample sent to ${data.sentTo}, with example content (nothing of your own to show yet)` : `Sample sent to ${data.sentTo}`,
@@ -52,12 +54,15 @@ function DigestSampleCard() {
     <Card className="!p-5">
       <p className="text-sm font-semibold text-gray-800">Send yourself a sample</p>
       <p className="text-xs text-gray-500 mt-0.5">One email to your own address, built from your own account, whether or not the switch is on.</p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Button variant="secondary" className="min-h-[44px]" isLoading={sample.isPending && sample.variables === 'weekly'} disabled={sample.isPending} onClick={() => sample.mutate('weekly')}>
           Sample weekly digest
         </Button>
         <Button variant="secondary" className="min-h-[44px]" isLoading={sample.isPending && sample.variables === 'daily'} disabled={sample.isPending} onClick={() => sample.mutate('daily')}>
           Sample "Yesterday on REASON"
+        </Button>
+        <Button variant="secondary" className="min-h-[44px]" isLoading={sample.isPending && sample.variables === 'suggestion'} disabled={sample.isPending} onClick={() => sample.mutate('suggestion')}>
+          Sample "People worth meeting"
         </Button>
       </div>
     </Card>

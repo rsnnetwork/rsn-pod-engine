@@ -30,6 +30,7 @@ export const updateSchema = z.object({
   email_away_only: z.boolean().optional(),
   email_max_per_day: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10)]).optional(),
   weekly_digest: z.boolean().optional(),
+  person_suggestions: z.boolean().optional(),
 });
 
 router.get(

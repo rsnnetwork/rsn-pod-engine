@@ -45,6 +45,7 @@ import { closeOverdueEvents, OVERDUE_EVENT_INTERVAL_MS } from './services/sessio
 import { processEventReminders, EVENT_REMINDER_INTERVAL_MS } from './services/session/event-reminder.worker';
 import { processDueNotificationEmails } from './services/notification-email/notification-email.service';
 import { processDailyDigests, processWeeklyDigests, DIGEST_INTERVAL_MS } from './services/notification-email/notification-digest.service';
+import { processPersonSuggestions } from './services/notification-email/person-suggestion.service';
 
 // Routes
 import authRoutes from './routes/auth';
@@ -509,7 +510,10 @@ async function start(): Promise<void> {
         processDailyDigests()
           .catch(err => logger.error({ err }, 'Daily digest cycle failed'))
           .then(() => processWeeklyDigests())
-          .catch(err => logger.error({ err }, 'Weekly digest cycle failed'));
+          .catch(err => logger.error({ err }, 'Weekly digest cycle failed'))
+          // "You should meet …" (11 Dec 2026): Tuesday and Thursday mornings, OFF until its admin switch is on.
+          .then(() => processPersonSuggestions())
+          .catch(err => logger.error({ err }, 'Person suggestion cycle failed'));
       }, DIGEST_INTERVAL_MS);
       logger.info('Notification email gate and digests started');
     }

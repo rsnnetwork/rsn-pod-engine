@@ -13,6 +13,8 @@ describe('reading what is stored', () => {
     expect(prefs.email_away_only).toBe(true);
     expect(prefs.email_max_per_day).toBe(3);
     expect(prefs.weekly_digest).toBe(true);
+    // 11 Dec 2026: "People worth meeting" is on for everyone who has not switched it off.
+    expect(prefs.person_suggestions).toBe(true);
     expect(prefs.dm_email).toBe(false);
   });
 
@@ -57,7 +59,14 @@ describe('the route\'s validation', () => {
     expect(updateSchema.safeParse({ email_max_per_day: n }).success).toBe(false);
   });
 
+  it('accepts "People worth meeting" on and off (11 Dec 2026), and keeps a stored off', () => {
+    expect(updateSchema.parse({ person_suggestions: false })).toEqual({ person_suggestions: false });
+    expect(prefsFromStored({ person_suggestions: false }).person_suggestions).toBe(false);
+    expect(applyPrefsPatch(DEFAULT_PREFS, { person_suggestions: false })).toEqual({ ...DEFAULT_PREFS, person_suggestions: false });
+  });
+
   it('refuses a switch that is not true or false', () => {
+    expect(updateSchema.safeParse({ person_suggestions: 'no' }).success).toBe(false);
     expect(updateSchema.safeParse({ weekly_digest: 'yes' }).success).toBe(false);
   });
 });

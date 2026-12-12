@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate';
 import { emailUnsubscribeLimiter } from '../middleware/rateLimit';
 import { readUnsubscribeToken } from '../services/notification-email/notification-digest.service';
+import { readSuggestionUnsubscribeToken } from '../services/notification-email/person-suggestion.service';
 import * as prefsService from '../services/notification-prefs/notification-prefs.service';
 import { emitEntities, getRealtimeIo } from '../realtime/emit';
 import { E } from '../realtime/entities';
@@ -29,9 +30,9 @@ const escapeHtml = (s: string) => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** The page every answer is: a heading, a line, and either the button or a way into Settings. */
-export function unsubscribePage(opts: { title: string; line: string; formAction?: string }): string {
+export function unsubscribePage(opts: { title: string; line: string; formAction?: string; buttonLabel?: string }): string {
   const action = opts.formAction
-    ? `<form method="post" action="${escapeHtml(opts.formAction)}"><button type="submit" style="min-height:48px;width:100%;background:#DE322E;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;">Stop the weekly email</button></form>`
+    ? `<form method="post" action="${escapeHtml(opts.formAction)}"><button type="submit" style="min-height:48px;width:100%;background:#DE322E;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;">${escapeHtml(opts.buttonLabel ?? 'Stop the weekly email')}</button></form>`
     : `<a href="${escapeHtml(`${config.clientUrl}/settings`)}" style="display:block;min-height:48px;line-height:48px;text-align:center;background:#DE322E;color:#fff;border-radius:10px;font-size:16px;font-weight:600;text-decoration:none;">Open email settings</a>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>${escapeHtml(opts.title)}</title></head>
 <body style="margin:0;padding:max(24px, env(safe-area-inset-top)) 16px 24px 16px;background:#eef0f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
@@ -83,6 +84,61 @@ router.post(
       res.send(unsubscribePage({
         title: 'Done',
         line: 'You will no longer get the weekly email. You can turn it back on any time in your email settings.',
+      }));
+      emitEntities(getRealtimeIo(), [userId], [E.userNotificationPrefs(userId)])
+        .catch((err) => logger.warn({ err, userId }, 'unsubscribe entity emit failed (non-fatal)'));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ─── The same for "People worth meeting" (11 Dec 2026) ───────────────────────────────────────────────────────
+//   GET  /api/email/unsubscribe/suggestions?token=…  the page with one button; opening it changes nothing
+//   POST /api/email/unsubscribe/suggestions?token=…  turns "People worth meeting" off and tells their open Settings
+// Its own token purpose (person-suggestion.service.ts), so the weekly email's link cannot switch this off or the reverse.
+
+const SUGGESTIONS_LINK_NOT_VALID = {
+  title: 'This link has expired',
+  line: 'You can switch "People worth meeting" off in your email settings on REASON.',
+};
+
+router.get(
+  '/unsubscribe/suggestions',
+  emailUnsubscribeLimiter,
+  validate(tokenQuery, 'query'),
+  (req: Request, res: Response) => {
+    const token = String(req.query.token);
+    res.type('html');
+    if (!readSuggestionUnsubscribeToken(token)) {
+      res.status(400).send(unsubscribePage(SUGGESTIONS_LINK_NOT_VALID));
+      return;
+    }
+    res.send(unsubscribePage({
+      title: 'Stop these emails?',
+      line: 'You will no longer get emails about people worth meeting. Your other emails stay as they are.',
+      formAction: `${config.apiBaseUrl}/api/email/unsubscribe/suggestions?token=${encodeURIComponent(token)}`,
+      buttonLabel: 'Stop these emails',
+    }));
+  },
+);
+
+router.post(
+  '/unsubscribe/suggestions',
+  emailUnsubscribeLimiter,
+  validate(tokenQuery, 'query'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = readSuggestionUnsubscribeToken(String(req.query.token));
+      res.type('html');
+      if (!userId) {
+        res.status(400).send(unsubscribePage(SUGGESTIONS_LINK_NOT_VALID));
+        return;
+      }
+      await prefsService.updatePrefs(userId, { person_suggestions: false });
+      res.send(unsubscribePage({
+        title: 'Done',
+        line: 'You will no longer get emails about people worth meeting. You can turn them back on any time in your email settings.',
       }));
       emitEntities(getRealtimeIo(), [userId], [E.userNotificationPrefs(userId)])
         .catch((err) => logger.warn({ err, userId }, 'unsubscribe entity emit failed (non-fatal)'));

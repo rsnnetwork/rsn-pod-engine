@@ -106,6 +106,21 @@ const weekly = {
   unsubscribeUrl: 'https://api.rsn.network/api/email/unsubscribe/weekly?token=abc',
 };
 
+// "You should meet …" (11 Dec 2026): every field a member wrote (their name, role, company, offer) or REASON worded.
+const suggestion = {
+  recipientName: 'Ana',
+  personName: 'Stefan Avivson',
+  personFirstName: 'Stefan',
+  roleLine: 'Author · Mister Raw',
+  reason: 'You are both authors',
+  theyCanBring: 'Book publishing',
+  avatarUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+  profileUrl: 'https://app.rsn.network/people/u1?from=For%20You',
+  forYouUrl: 'https://app.rsn.network/',
+  settingsUrl: 'https://app.rsn.network/settings',
+  unsubscribeUrl: 'https://api.rsn.network/api/email/unsubscribe/suggestions?token=abc',
+};
+
 const cases: Case[] = [
   email('sendMagicLinkEmail', 'the sign-in link', ['to', 'magicLinkUrl'],
     ['delivered+ana@resend.dev', `${APP}/auth/verify?token=abc&inviteCode=XYZ`]),
@@ -202,6 +217,8 @@ const cases: Case[] = [
   email('sendDailyDigestEmail', 'yesterday on REASON', ['to', 'data'], ['delivered+ana@resend.dev', { ...roundup, summary: '2 new messages', dailyMax: 3 }]),
   email('buildWeeklyDigestEmail', 'the weekly digest, as built', ['data'], [weekly]),
   email('sendWeeklyDigestEmail', 'the weekly digest', ['to', 'data'], ['delivered+ana@resend.dev', weekly]),
+  email('buildPersonSuggestionEmail', 'someone worth meeting, as built', ['data'], [suggestion]),
+  email('sendPersonSuggestionEmail', 'someone worth meeting', ['to', 'data'], ['delivered+ana@resend.dev', suggestion]),
 ];
 
 /** Exports that build no email: the shared card and the admin switch. Anything new must be put in one list or the other. */
