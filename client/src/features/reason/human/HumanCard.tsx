@@ -17,6 +17,7 @@ import WithdrawRequestButton from '@/features/messages/WithdrawRequestButton';
 import { cn } from '@/lib/utils';
 import { personName, visibleText } from '../person';
 import { BUSY } from './busy';
+import { CARD_MOVE_LABEL, cardMovesFor, type CardMove } from './card-moves';
 import { PRIMARY_LABEL } from './labels';
 import type { KnownSource } from './profile-text';
 import { writeToPath } from '@/features/messages/compose-intent';
@@ -43,15 +44,18 @@ interface Props {
   source: KnownSource;
   onMeet: (p: HumanCardPerson) => void;
   onToggleSave: (p: HumanCardPerson) => void;
+  /** Already met and Not for me (Shradha, 11 Dec 2026). Only For You hands this in; without it the card keeps its three buttons. */
+  onCardMove?: (p: HumanCardPerson, move: CardMove) => void;
   busy?: boolean;
 }
 
-export default function HumanCard({ person, source, onMeet, onToggleSave, busy }: Props) {
+export default function HumanCard({ person, source, onMeet, onToggleSave, onCardMove, busy }: Props) {
   const navigate = useNavigate();
   const headingId = useId();
   const profileUrl = `/people/${person.userId}?from=${encodeURIComponent(source)}`;
   const action = primaryActionFor(person.state);
   const inert = action === 'requested' || action === 'declined';
+  const moves = onCardMove ? cardMovesFor(person.state) : [];
   // While a request is on its way the buttons say so (aria-disabled), show the busy look and ignore presses. They
   // are not `disabled`: a disabled button drops the keyboard focus that is on it, and a Save made from the keyboard
   // would leave the member on nothing. The same goes for Request sent and Request declined: the Meet sheet gives
@@ -170,6 +174,24 @@ export default function HumanCard({ person, source, onMeet, onToggleSave, busy }
         </button>
         {/* 10 Nov 2026: a request the member sent can be taken back, here, on its own row under the three. */}
         {action === 'requested' && <WithdrawRequestButton userId={person.userId} className="col-span-full" />}
+        {/* 11 Dec 2026 (Shradha, from the last event): the two quieter answers, on their own row under the three, in
+            outline so Meet stays the one red button. Each takes the person off For You; the profile undoes it. */}
+        {moves.length > 0 && (
+          <div className="col-span-full grid grid-cols-2 gap-2">
+            {moves.map((move) => (
+              <button
+                key={move}
+                type="button"
+                onClick={press(() => onCardMove!(person, move))}
+                aria-disabled={busy || undefined}
+                aria-label={`${CARD_MOVE_LABEL[move]}: ${name}`}
+                className={cn('min-h-[44px] rounded-[11px] border border-reason-line bg-white px-3 text-[13px] font-bold text-[#555d69] hover:bg-[#f5f6f7]', busy && BUSY)}
+              >
+                {CARD_MOVE_LABEL[move]}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </article>
   );

@@ -292,7 +292,8 @@ describe('the Human Card: faults found by looking at it', () => {
 
   it('every button on it, and the View profile link beside them (21 Oct), is at least 44px tall', () => {
     const buttons = card().match(/<button\b/g)?.length ?? 0;
-    expect(buttons).toBe(2);
+    // Three in the source: the main button, Save, and the one mapped over Already met and Not for me (11 Dec 2026).
+    expect(buttons).toBe(3);
     const viewProfile = card().match(/>\s*View profile\s*<\/Link>/g)?.length ?? 0;
     expect(viewProfile).toBe(1);
     expect(card().match(/min-h-\[44px\]/g)?.length).toBe(buttons + viewProfile);
@@ -355,7 +356,8 @@ describe('the Human Card: keyboard focus, the shared busy look, and a typed sour
 
   it('while a request is on its way the buttons say aria-disabled and ignore presses, but are never disabled (that drops the keyboard focus)', () => {
     // Save follows busy alone; the main button follows busy and the inert states (the next test).
-    expect(count(card(), /aria-disabled=\{busy \|\| undefined\}/g)).toBe(1);
+    // Save, and Already met / Not for me (11 Dec 2026), follow busy alone.
+    expect(count(card(), /aria-disabled=\{busy \|\| undefined\}/g)).toBe(2);
     expect(card()).not.toMatch(/(?<![-\w])disabled=\{[^}]*busy/);
     // No button of the card is really disabled, not even in the inert states.
     expect(count(card(), /(?<![-\w])disabled=\{/g)).toBe(0);
@@ -370,7 +372,7 @@ describe('the Human Card: keyboard focus, the shared busy look, and a typed sour
   it('Request sent and Request declined are aria-disabled and stay focusable: the sheet that sent the request gives focus back to this very button, and a disabled button would drop it to the page', () => {
     // The main button is aria-disabled while busy and in the two inert states, and nothing else is.
     expect(card()).toMatch(/aria-disabled=\{busy \|\| inert \|\| undefined\}/);
-    expect(count(card(), /aria-disabled=/g)).toBe(2);
+    expect(count(card(), /aria-disabled=/g)).toBe(3);
     // A press does nothing in those states: onPrimary has no branch for them.
     const onPrimary = card().slice(card().indexOf('const onPrimary = () => {'), card().indexOf('const openProfile'));
     expect(onPrimary).toContain("action === 'meet'");

@@ -13,18 +13,22 @@ import PageHead from '../ui/PageHead';
 import ReasonSheep from '../brand/ReasonSheep';
 import HumanCard, { type HumanCardPerson } from '../human/HumanCard';
 import MeetSheet from '../human/MeetSheet';
+import { cardMoveToast, type CardMove } from '../human/card-moves';
 import { statusOf } from '../human/profile-text';
 import ForYouRail from './ForYouRail';
 import ForYouEmpty from './ForYouEmpty';
 import ForYouWaiting from './ForYouWaiting';
 import { askedSinceFetch, meetRequestUserId } from './for-you-view';
-import { errorMessage, fetchForYou, personName, reasonKeys, setPersonResponse, stateFromPoke, type ForYouMatch } from '../api';
+import { errorMessage, fetchForYou, personName, reasonKeys, setAlreadyMet, setPersonResponse, stateFromPoke, type ForYouMatch } from '../api';
 import { CONNECTION_LOST } from '../errors';
 import { visibleText } from '../person';
 
 const SHORTLIST = 5;
 // Every Save carries this key, so the page can ask which people have a Save in flight.
 const SAVE_KEY = ['reason', 'save-person'] as const;
+// Every Already met and Not for me carries this one (11 Dec 2026), so each card is busy for its own move.
+const MOVE_KEY = ['reason', 'card-move'] as const;
+type CardMoveVars = { p: HumanCardPerson; move: CardMove };
 // Onboarding's first question, where the member says who they want to meet (the empty state links there too).
 const EDIT_WANTS_TO = '/onboarding?edit=q1';
 
@@ -124,6 +128,34 @@ export default function ForYouPage() {
     select: (m) => (m.state.variables as HumanCardPerson).userId,
   });
 
+  // Already met and Not for me (Shradha, 11 Dec 2026): the profile's own calls. Each takes the person off For You, so
+  // the list is fetched again and the card goes; the toast says where to undo it.
+  const moveMutation = useMutation({
+    mutationKey: MOVE_KEY,
+    networkMode: 'always',
+    mutationFn: ({ p, move }: CardMoveVars) => (move === 'met' ? setAlreadyMet(p.userId, true) : setPersonResponse(p.userId, 'passed')),
+    onSuccess: async (_r, { p, move }) => {
+      const toast = cardMoveToast(move, p.displayName);
+      addToast(toast.message, toast.type, { duration: 4000 });
+      await qc.invalidateQueries({ queryKey: reasonKeys.all, refetchType: 'none' });
+      await qc.invalidateQueries({ queryKey: reasonKeys.forYou });
+    },
+    onError: (err) => {
+      addToast(errorMessage(err, 'Could not do that right now. Try again in a moment.'), 'error');
+      return statusOf(err) === 404 ? qc.invalidateQueries({ queryKey: reasonKeys.forYou }) : undefined;
+    },
+    onSettled: (_data, _error, { p }) => { inFlight.current.delete(p.userId); },
+  });
+  const cardMove = (p: HumanCardPerson, move: CardMove) => {
+    if (inFlight.current.has(p.userId)) return;
+    inFlight.current.add(p.userId);
+    moveMutation.mutate({ p, move });
+  };
+  const moving = useMutationState({
+    filters: { mutationKey: MOVE_KEY, status: 'pending' },
+    select: (m) => (m.state.variables as CardMoveVars).p.userId,
+  });
+
   // 22 Nov 2026: someone the member has asked leaves the suggestions for "Waiting for their answer" once the list is
   // fetched again. Between the Meet sheet's answer and that fetch, their card says "Request sent" instead of Meet. The
   // Meet sheet's requests are told apart by what they carry (meetRequestUserId).
@@ -179,9 +211,10 @@ export default function ForYouPage() {
                         key={p.userId}
                         person={p}
                         source="For You"
-                        busy={saving.includes(p.userId)}
+                        busy={saving.includes(p.userId) || moving.includes(p.userId)}
                         onMeet={setMeeting}
                         onToggleSave={toggleSave}
+                        onCardMove={cardMove}
                       />
                     ))}
                   </div>

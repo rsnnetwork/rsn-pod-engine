@@ -150,7 +150,8 @@ describe('For You: Save and the cache', () => {
     expect(saveCall()).toMatch(/mutationKey: SAVE_KEY,/);
     expect(src).toMatch(/useMutationState\(\{\s*filters: \{ mutationKey: SAVE_KEY, status: 'pending' \},/);
     expect(src).toMatch(/\(m\.state\.variables as HumanCardPerson\)\.userId/);
-    expect(src).toContain('busy={saving.includes(p.userId)}');
+    // 11 Dec 2026: a card is also busy for its own Already met / Not for me (for-you-card-moves-12dec.test.ts).
+    expect(src).toContain('busy={saving.includes(p.userId) || moving.includes(p.userId)}');
     // One useMutation only tracks its latest call, so the page must not read busy from it.
     expect(src).not.toMatch(/save\.isPending|save\.variables/);
   });
@@ -179,7 +180,8 @@ describe('For You: Save and the cache', () => {
     // Two on success, and the one a 404 makes (the next test).
     const onSuccess = saveCall().slice(saveCall().indexOf('onSuccess:'), saveCall().indexOf('onError:'));
     expect(onSuccess.match(/invalidateQueries\(/g)).toHaveLength(2);
-    expect(src.match(/invalidateQueries\(/g)).toHaveLength(3);
+    // Three for Save, and the same three for Already met / Not for me (11 Dec 2026).
+    expect(src.match(/invalidateQueries\(/g)).toHaveLength(6);
     // No invalidation of the whole REASON namespace may refetch: the rail's two requests are not the Save's to refresh.
     for (const call of src.matchAll(/invalidateQueries\(\{ queryKey: reasonKeys\.all[^)]*\)/g)) expect(call[0]).toContain("refetchType: 'none'");
   });
