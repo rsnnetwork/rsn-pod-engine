@@ -38,6 +38,8 @@ export const E = {
   userCalendars: (userId: string) => `user:${userId}:calendars`,
   /** 22 Nov 2026: the member's own notification settings (the switches, away-only, most emails a day, weekly digest). */
   userNotificationPrefs: (userId: string) => `user:${userId}:notification-prefs`,
+  /** 14 Dec 2026: the member's own open meeting times (Edit profile, "Your open times"). */
+  userOpenTimes: (userId: string) => `user:${userId}:open-times`,
 
   // Entity: an organisation members create (a company, a fund…), not this file's realtime "entities"
   entity: (entityId: string) => `entity:${entityId}`,
@@ -91,6 +93,9 @@ export const E = {
 
   // DM
   dmConversation: (convId: string) => `dm-conversation:${convId}`,
+  /** 14 Dec 2026: the times a conversation's scheduler offers changed (open times saved, a meeting of either person
+   *  booked, moved or cancelled anywhere). Read by the scheduling query only. */
+  dmSchedule: (convId: string) => `dm-conversation:${convId}:schedule`,
 
   // Meetings (26 Oct 2026): a member's confirmed 1:1 meetings, and one meeting
   userMeetings: (userId: string) => `user:${userId}:meetings`,

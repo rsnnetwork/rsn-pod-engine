@@ -267,7 +267,7 @@ export default function MeetPage() {
     queryFn: readScheduling,
     enabled: isScheduled && !!conversationId,
     refetchOnMount: 'always',
-    meta: { entities: conversationId ? [E.dmConversation(conversationId)] : [] },
+    meta: { entities: conversationId ? [E.dmConversation(conversationId), E.dmSchedule(conversationId)] : [] },
   });
   const meeting = isScheduled ? schedule.data?.confirmed ?? null : null;
   const startMs = meeting?.startAt ? Date.parse(meeting.startAt) : null;

@@ -26,7 +26,7 @@ export default function ThreadMeetingBanner({ conversationId, onCallNow, former,
   const { data } = useQuery<Scheduling>({
     queryKey: schedulingKey(conversationId),
     queryFn: () => api.get(`/dm/conversations/${conversationId}/scheduling`).then(r => r.data.data),
-    meta: { entities: [E.dmConversation(conversationId)] },
+    meta: { entities: [E.dmConversation(conversationId), E.dmSchedule(conversationId)] },
   });
   const c = data?.confirmed;
   if (!c || !c.startAt) return null;

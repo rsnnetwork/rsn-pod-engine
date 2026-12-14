@@ -512,7 +512,7 @@ describe('MeetPage, read from source', () => {
   it('reads the meeting from the scheduler\'s live query, so a countdown opened before a move opens at the new time', () => {
     const src = meetPage();
     expect(src).toMatch(/useQuery<Scheduling>\(\{\s*queryKey: schedulingKey\(conversationId \?\? ''\),/);
-    expect(src).toMatch(/meta: \{ entities: conversationId \? \[E\.dmConversation\(conversationId\)\] : \[\] \}/);
+    expect(src).toMatch(/meta: \{ entities: conversationId \? \[E\.dmConversation\(conversationId\), E\.dmSchedule\(conversationId\)\] : \[\] \}/);
     // A fresh read decides, not whatever an earlier page left in the cache.
     expect(src).toMatch(/refetchOnMount: 'always',/);
     expect(src).toMatch(/const scheduleChecked = !isScheduled \|\| schedule\.isFetchedAfterMount;/);

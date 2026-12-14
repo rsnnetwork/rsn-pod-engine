@@ -37,7 +37,7 @@ export function useConversationPartner(conversationId: string | undefined): Conv
     queryKey: schedulingKey(conversationId ?? ''),
     queryFn: () => api.get(`/dm/conversations/${conversationId}/scheduling`).then((r) => r.data.data),
     enabled: !!conversationId,
-    meta: { entities: conversationId ? [E.dmConversation(conversationId)] : [] },
+    meta: { entities: conversationId ? [E.dmConversation(conversationId), E.dmSchedule(conversationId)] : [] },
   });
 
   const row = inbox.data?.find((c) => c.conversationId === conversationId);

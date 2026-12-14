@@ -7,7 +7,8 @@ import { useQuery } from '@tanstack/react-query';
 import { E } from '@/realtime/entities';
 import api from '@/lib/api';
 import {
-  SLOT_MINUTES, confirmable, dayKeyOf, daySlots, hasStarted, isSlotKey, meetingStands, upcomingDays,
+  SLOT_MINUTES, bookableTimes, confirmable, dayKeyOf, daySlots, hasStarted, isSlotKey, meetingStands, upcomingDays,
+  type OpenCells,
 } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
 
@@ -26,7 +27,7 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
     refetchInterval: 15_000, // partner's picks appear without a refresh
     // The confirmed window lives on dm_conversations, so a confirm on either
     // side (which emits the dm-conversation entity) refreshes this panel live.
-    meta: { entities: [E.dmConversation(conversationId)] },
+    meta: { entities: [E.dmConversation(conversationId), E.dmSchedule(conversationId)] },
   });
   const data = query.data;
 
@@ -41,11 +42,19 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
 
   const savedMine = useMemo(() => new Set((data?.mine ?? []).filter(isSlotKey)), [data]);
   const theirSet = useMemo(() => new Set((data?.theirs ?? []).filter(isSlotKey)), [data]);
+  // Open meeting times (14 Dec 2026): each person's, and the times I am booked at in another conversation.
+  const open = useMemo<OpenCells>(() => ({
+    mineOpen: new Set(data?.mineOpen ?? []),
+    theirsOpen: new Set(data?.theirsOpen ?? []),
+    taken: new Set(data?.busy ?? []),
+  }), [data]);
   const standing = meetingStands(data?.confirmed, now);
   const bookedKey = standing && data?.confirmed && isSlotKey(data.confirmed.window) ? data.confirmed.window : null;
   // What can still be confirmed: times BOTH have saved, still ahead. With a
   // meeting standing, the others are where it can be moved to.
   const confirmables = confirmable(data?.overlap ?? [], now).filter(k => k !== bookedKey);
+  // What a Confirm can book: those, and the other person's open times.
+  const bookable = bookableTimes(data, now).filter(k => k !== bookedKey);
 
   // Until the member picks a day, open on the first day where you both can,
   // else where they can, else the first day on offer — so what matters is
@@ -53,16 +62,16 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
   // first and then jumps.
   const autoDay = useMemo(() => {
     const ahead = (k: string) => !hasStarted(k, now);
-    const bothDays = new Set([...savedMine].filter(k => theirSet.has(k) && ahead(k)).map(k => dayKeyOf(k, zone)));
-    const theirDays = new Set([...theirSet].filter(ahead).map(k => dayKeyOf(k, zone)));
+    const bothDays = new Set(confirmable(data?.overlap ?? [], now).map(k => dayKeyOf(k, zone)));
+    const theirDays = new Set([...theirSet, ...open.theirsOpen].filter(ahead).map(k => dayKeyOf(k, zone)));
     return (days.find(d => bothDays.has(d.dayKey)) ?? days.find(d => theirDays.has(d.dayKey)) ?? days[0]).dayKey;
-  }, [days, savedMine, theirSet, zone, now]);
+  }, [days, data, theirSet, open, zone, now]);
   const current = days.find(d => d.dayKey === (selectedDay ?? autoDay)) ?? days[0];
   // Times that have started are not offered: nobody can meet in the past.
   const visible = current.slots.filter(k => !hasStarted(k, now));
 
   return {
-    query, data, now, days, savedMine, theirSet, standing, bookedKey, confirmables, current, visible,
+    query, data, now, days, savedMine, theirSet, open, standing, bookedKey, confirmables, bookable, current, visible,
     /** When the server last answered: a card judges "no longer shared" only on an answer newer than itself. */
     dataUpdatedAt: query.dataUpdatedAt,
   };

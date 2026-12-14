@@ -23,6 +23,7 @@ import { ConflictError, NotFoundError } from '../../middleware/errors';
 import * as dmService from '../dm/dm.service';
 import { meetingJoinPath } from '../dm/meeting-windows.service';
 import { emitMeetingChanged } from './meeting-tags';
+import { emitScheduleChanged } from './open-times.service';
 import { meetingTime } from './meeting-time';
 import { CURRENT_MEETING_ID, lockConversation } from './current-meeting';
 import { readMyFeedback } from './meeting-feedback.service';
@@ -377,6 +378,8 @@ async function announceCancellation(
     logger.warn({ err, meetingId: meeting.id }, 'cancel entity emit failed (non-fatal)');
   }
   await emitMeetingChanged(meeting.id, [actorId, partnerId]);
+  // The cancelled time is free again for both, in every conversation's scheduler (14 Dec 2026).
+  await emitScheduleChanged([actorId, partnerId]);
 
   try {
     const { generateIcsContent, meetingCalendarUid } = await import('../calendar/calendar.service');

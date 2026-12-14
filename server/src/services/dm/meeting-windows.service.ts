@@ -25,6 +25,8 @@ import { meetingTime } from '../meetings/meeting-time';
 import { CURRENT_MEETING_ID, lockConversation } from '../meetings/current-meeting';
 import { canVideoCall } from './call-eligibility';
 import { activeMemberSql } from '../users/active-member';
+import { busySlots } from '../meetings/open-times';
+import { emitScheduleChanged, lockPeople, scheduleExtras, type ScheduleExtras } from '../meetings/open-times.service';
 
 export const DAYPARTS = ['morning', 'afternoon', 'evening'] as const;
 export type Daypart = typeof DAYPARTS[number];
@@ -84,10 +86,24 @@ export interface ConversationScheduling {
    * a member. Only a participant gets this answer (requireParticipant); no public card or search result carries it.
    */
   partnerTimeZone: string | null;
+  /**
+   * Open meeting times (14 Dec 2026, Shradha: "create meeting slot at once and share the same to all"): the viewer's
+   * own weekly open times as slots of the next two weeks, less the times they are booked in another conversation.
+   * Offered in every conversation of theirs; changed on Edit profile, never in one conversation.
+   */
+  mineOpen: string[];
+  /** The other person's open times as slots, less the times either of the two is booked elsewhere. One can be booked
+   *  with Confirm alone: offering it was their agreement. */
+  theirsOpen: string[];
+  /** The slots the viewer is booked at in another conversation: nobody can book them here. */
+  busy: string[];
+  /** The viewer has open times saved (the scheduler says where to set them when not). */
+  hasOpenTimes: boolean;
 }
 
-/** The scheduling answer as it is built from the conversation alone, before canCall and the partner's zone are read. */
-type SchedulingCore = Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone'>;
+/** The scheduling answer as it is built from the conversation alone, before canCall, the partner's zone and the open
+ *  times are read. A conflict's details carry it as it stands. */
+type SchedulingCore = Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone' | 'mineOpen' | 'theirsOpen' | 'busy' | 'hasOpenTimes'>;
 
 export type MeetingKind = 'audio' | 'video';
 
@@ -304,13 +320,46 @@ export function isPastKey(key: string, now = new Date()): boolean {
   return Date.UTC(Number(y), Number(mo) - 1, Number(d)) + 86_400_000 < now.getTime();
 }
 
-/** Times BOTH sides still have at `now`, sorted, past ones dropped. */
-function futureOverlap(rows: Array<{ user_id: string; window_key: string }>, userId: string, now = new Date()): string[] {
-  const mine = new Set(rows.filter(r => r.user_id === userId).map(r => r.window_key));
-  return rows
-    .filter(r => r.user_id !== userId && mine.has(r.window_key) && !isPastKey(r.window_key, now))
-    .map(r => r.window_key)
-    .sort();
+/**
+ * The times both people offer, sorted: what each picked in this conversation or keeps as open times (14 Dec 2026),
+ * never a time either of them is booked at in another conversation. Past ones stay; the caller drops them when it must.
+ */
+function sharedTimes(mine: readonly string[], theirs: readonly string[], extras: ScheduleExtras): string[] {
+  const offeredByMe = new Set([...mine, ...extras.mineOpen]);
+  const free = (k: string) => !extras.myBusy.has(k) && !extras.theirBusy.has(k);
+  return [...new Set([...theirs, ...extras.theirsOpen])].filter(k => offeredByMe.has(k) && free(k)).sort();
+}
+
+/**
+ * Times both people still offer at `now` that at least one of them PICKED in this conversation: what a save reacts to
+ * (the card it posts, the one time it books). A time both offer only as open times is shown as green, but a save never
+ * books it or announces it, so nothing is booked without someone pressing it (14 Dec 2026).
+ */
+function pickedShared(
+  rows: Array<{ user_id: string; window_key: string }>,
+  userId: string,
+  extras: ScheduleExtras,
+  now = new Date(),
+): string[] {
+  const mine = rows.filter(r => r.user_id === userId).map(r => r.window_key);
+  const theirs = rows.filter(r => r.user_id !== userId).map(r => r.window_key);
+  const picked = new Set([...mine, ...theirs]);
+  return sharedTimes(mine, theirs, extras).filter(k => picked.has(k) && !isPastKey(k, now));
+}
+
+/** The answer as the viewer reads it once open times and other bookings are in: the partner's picks they are booked
+ *  elsewhere at are gone, and the shared times count both kinds of offer. */
+function withOpenTimes(core: SchedulingCore, extras: ScheduleExtras): Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone'> {
+  const theirs = core.theirs.filter(k => !extras.theirBusy.has(k));
+  return {
+    ...core,
+    theirs,
+    overlap: sharedTimes(core.mine, theirs, extras),
+    mineOpen: extras.mineOpen,
+    theirsOpen: extras.theirsOpen,
+    busy: [...extras.myBusy].sort(),
+    hasOpenTimes: extras.hasOpenTimes,
+  };
 }
 
 /** Someone who blocked you should never receive a meeting card from you. */
@@ -382,12 +431,14 @@ export async function getScheduling(conversationId: string, userId: string): Pro
     [conversationId],
   );
   const core = buildScheduling(conv, userId, rows.rows);
-  const [canCall, inviteEmail, partnerTimeZone] = await Promise.all([
+  const [canCall, inviteEmail, partnerTimeZone, extras] = await Promise.all([
     canVideoCall(userId, core.partnerId),
     core.confirmed ? readInviteEmail(core.confirmed.meetingId, userId) : Promise.resolve(null),
     readPartnerTimeZone(core.partnerId),
+    scheduleExtras(conversationId, userId, core.partnerId),
   ]);
-  return { ...core, confirmed: core.confirmed ? { ...core.confirmed, inviteEmail } : null, canCall, partnerTimeZone };
+  const read = withOpenTimes(core, extras);
+  return { ...read, confirmed: read.confirmed ? { ...read.confirmed, inviteEmail } : null, canCall, partnerTimeZone };
 }
 
 /** The zone on the partner's profile when it is a real one and they are still a member, else null. */
@@ -438,6 +489,9 @@ export async function setAvailability(
   const partnerId = iAmA ? conv.user_b_id : conv.user_a_id;
   const stampCol = iAmA ? 'avail_updated_at_a' : 'avail_updated_at_b';
   const sharedCol = iAmA ? 'avail_shared_at_a' : 'avail_shared_at_b';
+  // Both people's open times and other bookings (14 Dec 2026): a pick on one of the partner's open times is an
+  // agreement like a pick on one of their picks. Read before the lock: the booking below checks them again under it.
+  const extras = await scheduleExtras(conversationId, userId, partnerId);
 
   // One transaction, conversation row locked: two people pressing Save at the
   // same moment must not both decide they were the one who created the overlap
@@ -464,7 +518,7 @@ export async function setAvailability(
       `SELECT user_id, window_key FROM meeting_availability WHERE conversation_id = $1`,
       [conversationId],
     );
-    const overlapBefore = futureOverlap(before.rows, userId, now);
+    const overlapBefore = pickedShared(before.rows, userId, extras, now);
     const hadOverlap = overlapBefore.length > 0;
     const iHadSlots = before.rows.some(r => r.user_id === userId && !isPastKey(r.window_key, now));
 
@@ -493,7 +547,7 @@ export async function setAvailability(
       `SELECT user_id, window_key FROM meeting_availability WHERE conversation_id = $1`,
       [conversationId],
     );
-    const overlapNow = futureOverlap(after.rows, userId, now);
+    const overlapNow = pickedShared(after.rows, userId, extras, now);
 
     // 25 Oct 2026: the same time picked by both is the agreement. Stefan and
     // Claus both saved 13:00, the panel closed on each Save, and nobody found the
@@ -511,13 +565,23 @@ export async function setAvailability(
       && !isMeetingOver(row.meeting_start_at, row.meeting_duration_min);
     const changed = overlapNow.join('|') !== overlapBefore.join('|');
     if (!standing && changed && overlapNow.length === 1 && isSlotKey(overlapNow[0])) {
-      const confirmed = await confirmInTx(client, conversationId, userId, {
-        window: overlapNow[0],
-        startAt: overlapNow[0],
-        durationMin: meetingLength(booking.durationMin),
-        type: booking.type ?? 'video',
-      });
-      return { type: 'meeting_confirmed' as const, confirmed };
+      // 14 Dec 2026: the booking checks the whole meeting against both people's other meetings and the partner's open
+      // times, which this save's shared time alone does not. When it says no, the save still saves the picks and
+      // carries on below (a savepoint undoes only the booking's own writes); it never fails the whole save.
+      await client.query('SAVEPOINT agreed_time');
+      try {
+        const confirmed = await confirmInTx(client, conversationId, userId, {
+          window: overlapNow[0],
+          startAt: overlapNow[0],
+          durationMin: meetingLength(booking.durationMin),
+          type: booking.type ?? 'video',
+        });
+        await client.query('RELEASE SAVEPOINT agreed_time');
+        return { type: 'meeting_confirmed' as const, confirmed };
+      } catch (err) {
+        if (!(err instanceof AppError) || err.code !== ErrorCodes.MEETING_TIME_NOT_SHARED) throw err;
+        await client.query('ROLLBACK TO SAVEPOINT agreed_time');
+      }
     }
 
     // Nothing is said once a meeting is already set: the thread would be
@@ -692,9 +756,7 @@ async function writeConfirmation(
     );
   }
 
-  const shared = avail.rows.some(r => r.user_id === actorId && r.window_key === meeting.window)
-    && avail.rows.some(r => r.user_id !== actorId && r.window_key === meeting.window);
-  if (!shared) {
+  if (!(await bookable(client, conv, actorId, partnerId, avail.rows, meeting))) {
     throw new ConflictError(
       ErrorCodes.MEETING_TIME_NOT_SHARED,
       'That time is no longer free for both of you.',
@@ -754,6 +816,40 @@ async function writeConfirmation(
     window: meeting.window, startAt: meeting.startAt, durationMin: meeting.durationMin, type: meeting.type,
     movedFrom, meeting: booked,
   };
+}
+
+/**
+ * May this time be booked, under the conversation's lock? Both people must offer it: each picked it here, or keeps it
+ * as an open time, and one of the other person's open times needs only the booker's Confirm, as offering it was their
+ * yes (14 Dec 2026). And no half hour of the meeting may fall on a meeting either of them has in another conversation:
+ * both people are held first (lockPeople), so two conversations booking one person at the same moment cannot both win.
+ * A legacy day part has no time, so only the picks count for it.
+ */
+async function bookable(
+  client: PoolClient,
+  conv: ConversationRow,
+  actorId: string,
+  partnerId: string,
+  picks: Array<{ user_id: string; window_key: string }>,
+  meeting: { window: string; startAt: Date | null; durationMin: number | null },
+): Promise<boolean> {
+  const picked = (mine: boolean) => picks.some(r => (r.user_id === actorId) === mine && r.window_key === meeting.window);
+  if (!meeting.startAt) return picked(true) && picked(false);
+
+  await lockPeople(client, [actorId, partnerId]);
+  const extras = await scheduleExtras(conv.id, actorId, partnerId, Date.now(), client);
+  const theirOpen = extras.theirsOpen.includes(meeting.window);
+  const iOffer = picked(true) || extras.mineOpen.includes(meeting.window);
+  const theyOffer = picked(false) || theirOpen;
+  if (!theyOffer || !(iOffer || theirOpen)) return false;
+  const taken = busySlots([{ startAt: meeting.startAt, durationMin: meeting.durationMin ?? DEFAULT_MEETING_MIN }]);
+  if ([...taken].some(k => extras.myBusy.has(k) || extras.theirBusy.has(k))) return false;
+  // Resting on their open time alone, the meeting is what they offered: it starts at that time, and every half hour of
+  // it is one they offer (picked here or open). Otherwise one open half hour would book them for four hours.
+  if (picked(false)) return true;
+  if (meeting.startAt.getTime() !== Date.parse(meeting.window)) return false;
+  const theirs = new Set([...picks.filter(r => r.user_id !== actorId).map(r => r.window_key), ...extras.theirsOpen]);
+  return [...taken].every(k => theirs.has(k));
 }
 
 /**
@@ -881,6 +977,8 @@ async function announceConfirmation(conversationId: string, actorId: string, don
 
   // 26 Oct 2026: both people's Events lists and the meeting's own page.
   if (meeting) await emitMeetingChanged(meeting.id, [actorId, partnerId]);
+  // Both people's free times changed: every scheduler they appear in offers different times now (14 Dec 2026).
+  await emitScheduleChanged([actorId, partnerId]);
 
   // W6: email BOTH people a real calendar invite (.ics) when an exact time was set. Best-effort: never let an email
   // hiccup fail the confirm.

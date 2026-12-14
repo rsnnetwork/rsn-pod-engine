@@ -19,6 +19,7 @@ import SchedulerConfirmCard from './SchedulerConfirmCard';
 import SchedulerDayStrip from './SchedulerDayStrip';
 import SchedulerLoadState from './SchedulerLoadState';
 import SchedulerMeetingSummary from './SchedulerMeetingSummary';
+import SchedulerOpenTimesLine from './SchedulerOpenTimesLine';
 import SchedulerOverlapList from './SchedulerOverlapList';
 import SchedulerSaveBar from './SchedulerSaveBar';
 import SchedulerSlotGrid from './SchedulerSlotGrid';
@@ -62,7 +63,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
   const confirmCardRef = useRef<HTMLDivElement>(null);
 
   const model = useSchedulerData(conversationId, zone, selectedDay);
-  const { data, query, now, current, visible, savedMine, theirSet, bookedKey, confirmables, standing } = model;
+  const { data, query, now, current, visible, savedMine, theirSet, open, bookedKey, confirmables, standing } = model;
   const revealState = useReveal();
   const { flashKey, reveal } = revealState;
   const draft = useSchedulerDraft({
@@ -90,7 +91,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
   const hint = unsaved
     ? 'Sending tells them when you are free.'
     : confirmables.length > 0 ? 'Tap a green time to confirm it.' : 'Tap the times that suit you, then send.';
-
+  const offered = [new Set([...mine, ...open.mineOpen]), new Set([...theirSet, ...open.theirsOpen])]; // open times too
   return (
     <div
       ref={panelRef}
@@ -147,12 +148,12 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
         <p className="text-[11px] font-medium text-gray-700" data-testid="scheduler-zone">{zoneLine(zone, now)}</p>
         <SchedulerZoneNotes zone={zone} ownZone={ownZone} partner={partner} now={now} at={visible[0] ? Date.parse(visible[0]) : now} />
         <SchedulerCalendarLine state={calendar} />
+        <SchedulerOpenTimesLine theirsOpen={open.theirsOpen.size > 0} hasOpenTimes={data.hasOpenTimes === true} />
         <SchedulerDayStrip
           days={model.days.map(d => d.dayKey)}
           current={current.dayKey}
-          mine={mine}
-          theirs={theirSet}
-          dayOf={new Map([...mine, ...theirSet].map(k => [k, dayKeyOf(k, zone)] as const))}
+          mine={offered[0]} theirs={offered[1]}
+          dayOf={new Map([...offered[0], ...offered[1]].map(k => [k, dayKeyOf(k, zone)] as const))}
           onSelect={setSelectedDay}
         />
         <SchedulerSlotGrid
@@ -167,7 +168,7 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
           booked={bookedKey}
           flashKey={flashKey}
           onPress={pressCell}
-          busy={calendar.busyKeys}
+          busy={calendar.busyKeys} open={open}
         />
         <p className="text-[11px] text-gray-500">Scroll the times for earlier or later in the day.</p>
         <SchedulerTypedTime

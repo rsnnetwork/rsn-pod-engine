@@ -546,7 +546,8 @@ describe('the scheduler on screen', () => {
   });
 
   it('a green cell opens the confirm card for its own time; it never toggles your pick away', () => {
-    expect(container()).toMatch(/state === 'agreed'\s*\?\s*openConfirm\(key\)\s*:\s*toggle\(key\)/);
+    // 14 Dec 2026: one of the other person's open times (an Open cell) opens the confirm card too.
+    expect(container()).toMatch(/state === 'agreed' \|\| state === 'open'\s*\?\s*openConfirm\(key\)\s*:\s*toggle\(key\)/);
     expect(part('SchedulerSlotGrid.tsx')).toMatch(/aria-label=\{cellAriaLabel\(state, /);
     expect(part('SchedulerSlotGrid.tsx')).toMatch(/onClick=\{\(\) => onPress\(state, key\)\}/);
     expect(container()).toMatch(/onPress=\{pressCell\}/);
@@ -668,7 +669,7 @@ describe('the scheduler on screen', () => {
 
   it('the card states what stands in its way only when it is true: started, or no longer saved by both on a newer answer', () => {
     const src = container();
-    expect(src).toMatch(/:\s*cardBlock\(finalizing, \{\s*now,\s*bothSaved: savedMine\.has\(finalizing\) && theirSet\.has\(finalizing\),\s*freshSinceOpen: !!cardBasis\.current && dataUpdatedAt > cardBasis\.current\.openedAt,/);
+    expect(src).toMatch(/:\s*cardBlock\(finalizing, \{\s*now,\s*bothSaved: \(savedMine\.has\(finalizing\) && theirSet\.has\(finalizing\)\) \|\| model\.bookable\.includes\(finalizing\),\s*freshSinceOpen: !!cardBasis\.current && dataUpdatedAt > cardBasis\.current\.openedAt,/);
     expect(src).toMatch(/const cardReason = !finalizing\s*\?\s*null/);
     expect(src).toMatch(/reason=\{act\.cardReason\}/);
     // Not "is it confirmable", which also drops the booked time and made a card on its own meeting say "no longer free".

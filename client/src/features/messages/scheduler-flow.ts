@@ -469,21 +469,51 @@ export function cardBlock(slot: string, c: { now: number; bothSaved: boolean; fr
  * like any other pick of mine. On 25 Oct the green cell was a toggle, and tapping "the green" removed the pick that
  * had made it green.
  */
-export type CellState = 'free' | 'mine' | 'theirs' | 'unsent-both' | 'agreed' | 'booked';
+export type CellState = 'free' | 'mine' | 'theirs' | 'unsent-both' | 'agreed' | 'booked' | 'open' | 'own-open' | 'taken';
+
+/**
+ * Open meeting times (14 Dec 2026): "open" is one of the other person's open times, booked with a tap and Confirm (it
+ * was their yes); "own-open" is one of mine, set on Edit profile and not changed here; "taken" is a time I am booked at
+ * in another conversation, which nobody can book here. A time both offer, by picking it or as an open time, is green.
+ */
+export interface OpenCells {
+  mineOpen: ReadonlySet<string>;
+  theirsOpen: ReadonlySet<string>;
+  taken: ReadonlySet<string>;
+}
+
+const NO_OPEN_CELLS: OpenCells = { mineOpen: new Set(), theirsOpen: new Set(), taken: new Set() };
 
 export function cellState(c: {
   key: string; mine: ReadonlySet<string>; saved: ReadonlySet<string>; theirs: ReadonlySet<string>; booked: string | null;
+  open?: OpenCells;
 }): CellState {
   if (c.booked === c.key) return 'booked';
+  const open = c.open ?? NO_OPEN_CELLS;
+  if (open.taken.has(c.key)) return 'taken';
   const minePicked = c.mine.has(c.key);
-  const theirs = c.theirs.has(c.key);
-  if (minePicked && theirs) return c.saved.has(c.key) ? 'agreed' : 'unsent-both';
+  const iOffer = minePicked || open.mineOpen.has(c.key);
+  const theyOffer = c.theirs.has(c.key) || open.theirsOpen.has(c.key);
+  if (iOffer && theyOffer) {
+    return c.saved.has(c.key) || open.mineOpen.has(c.key) || open.theirsOpen.has(c.key) ? 'agreed' : 'unsent-both';
+  }
+  if (open.theirsOpen.has(c.key)) return 'open';
   if (minePicked) return 'mine';
-  return theirs ? 'theirs' : 'free';
+  if (open.mineOpen.has(c.key)) return 'own-open';
+  return theyOffer ? 'theirs' : 'free';
 }
+
+/** The times the member can book now: those both offer, and the other person's open times, still ahead. */
+export function bookableTimes(data: { overlap: readonly string[]; theirsOpen?: readonly string[] } | undefined, now: number): string[] {
+  return [...new Set(confirmable([...(data?.overlap ?? []), ...(data?.theirsOpen ?? [])], now))].sort();
+}
+
+export const OWN_OPEN_TIME = 'This is one of your open times. You can change them on Edit profile.';
+export const TAKEN_TIME = 'You already have a meeting at this time.';
 
 const CELL_TEXT: Record<CellState, string> = {
   free: '', mine: 'You', theirs: 'They can', 'unsent-both': 'Both can', agreed: 'Both can', booked: 'Booked',
+  open: 'Open', 'own-open': 'Your open time', taken: 'Booked elsewhere',
 };
 
 /** The small word under a cell's time. */
@@ -499,6 +529,9 @@ export function cellAriaLabel(state: CellState, time: string): string {
     case 'booked': return `${time}, your meeting`;
     case 'mine': return `${time}, you can`;
     case 'theirs': return `${time}, they can`;
+    case 'open': return `Book ${time}, one of their open times`;
+    case 'own-open': return `${time}, one of your open times`;
+    case 'taken': return `${time}, you have another meeting then`;
     default: return time;
   }
 }

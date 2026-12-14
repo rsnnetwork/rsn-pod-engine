@@ -89,6 +89,7 @@ import peopleRoutes from '../../routes/people';
 import agentRoutes from '../../routes/agents';
 import meetingRoutes from '../../routes/meeting';
 import meetingsRoutes from '../../routes/meetings';
+import openTimesRoutes from '../../routes/open-times';
 import callsRoutes from '../../routes/calls';
 import circleRoutes from '../../routes/circles';
 import circleRequestRoutes from '../../routes/circle-requests';
@@ -156,6 +157,7 @@ const MOUNTS: Array<[string, express.Router]> = [
   ['/api/dm', meetingRoutes],
   ['/api/calls', callsRoutes],
   ['/api/meetings', meetingsRoutes],
+  ['/api/open-times', openTimesRoutes],
   ['/api/pokes', pokeRoutes],
   ['/api/matches', matchesRoutes],
   ['/api/people', peopleRoutes],
@@ -214,6 +216,9 @@ const MEMBER_ONLY: Array<[Verb, string]> = [
   ['get', '/api/entities'],
   ['get', '/api/groups'],
   ['get', '/api/meetings'],
+  // 14 Dec 2026: open meeting times are a member's, as meetings are.
+  ['get', '/api/open-times/me'],
+  ['put', '/api/open-times/me'],
   ['post', `/api/calls/user/${OTHER}`],
   ['get', '/api/users/search?q=claus'],
   ['get', '/api/users/find?q=claus'],

@@ -8,7 +8,7 @@ import api from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { errorMessage } from '@/features/reason/errors';
 import {
-  NOT_SHARED, cardBlock, cardClosedText, cardSeed, confirmFailure, confirmable, confirmedMessage, dayKeyOf,
+  NOT_SHARED, OWN_OPEN_TIME, TAKEN_TIME, bookableTimes, cardBlock, cardClosedText, cardSeed, confirmFailure, confirmedMessage, dayKeyOf,
   isOwnConfirm, lastingRefusal, meetingLength, sameMeeting, saveMessage, saveOutcome, type CellState, type OwnConfirm,
 } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
@@ -88,20 +88,21 @@ export function useSchedulerActions(o: ActionOptions) {
   }, [data, confirming, saving]);
 
   // What stands in the way of the card's button, said only when it is true.
+  // Both saved it, or a Confirm can book it anyway: both offer it as open times, or it is one of theirs (14 Dec 2026).
   const cardReason = !finalizing
     ? null
     : refusal && refusal.slot === finalizing && refusal.on === data
       ? refusal.text
       : cardBlock(finalizing, {
         now,
-        bothSaved: savedMine.has(finalizing) && theirSet.has(finalizing),
+        bothSaved: (savedMine.has(finalizing) && theirSet.has(finalizing)) || model.bookable.includes(finalizing),
         freshSinceOpen: !!cardBasis.current && dataUpdatedAt > cardBasis.current.openedAt,
       });
 
-  // The confirm card for a time both have saved: from a green cell, a chip, or
-  // the thread card's time. A time that is no longer shared is said so, not opened.
+  // The confirm card for a time both have saved, or one of the other person's open times: from a green or Open cell,
+  // a chip, or the thread card's time. A time that is no longer shared is said so, not opened.
   const openConfirm = (slot: string) => {
-    if (!confirmable(data?.overlap ?? [], Date.now()).includes(slot) || slot === bookedKey) {
+    if (!bookableTimes(data, Date.now()).includes(slot) || slot === bookedKey) {
       addToast(NOT_SHARED, 'info');
       return;
     }
@@ -129,7 +130,12 @@ export function useSchedulerActions(o: ActionOptions) {
       if (panelRef.current) panelRef.current.scrollTop = 0;
       return;
     }
-    return state === 'agreed' ? openConfirm(key) : toggle(key);
+    // Open meeting times (14 Dec 2026): theirs is booked like a shared time; mine is changed on Edit profile; a time
+    // I am booked at elsewhere cannot be offered here.
+    if (state === 'own-open') { addToast(OWN_OPEN_TIME, 'info'); return; }
+    // A pick of mine I am now booked at elsewhere can still be taken off; otherwise the tap says why it cannot be offered.
+    if (state === 'taken') { if (mine.has(key)) toggle(key); else addToast(TAKEN_TIME, 'info'); return; }
+    return state === 'agreed' || state === 'open' ? openConfirm(key) : toggle(key);
   };
 
   const removeTime = (key: string) => {

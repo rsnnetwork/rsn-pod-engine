@@ -23,6 +23,7 @@ import { useMemberPicture } from '@/components/picture/useMemberPicture';
 import { LOCATION, locationProblem } from '@/features/onboarding/flow';
 import { LOCATION_SUGGESTIONS } from '@/lib/location-suggestions';
 import MeetRequestSection from './MeetRequestSection';
+import OpenTimesSection from './OpenTimesSection';
 
 interface ProfileForm {
   displayName: string;
@@ -544,6 +545,7 @@ export default function ProfilePage() {
 
       {/* Stefan, 21 Nov 2026: the message and format a meeting request of yours starts with. Its own form and Save. */}
       <MeetRequestSection />
+      <OpenTimesSection />
     </div>
   );
 }

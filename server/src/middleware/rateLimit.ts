@@ -1351,3 +1351,5 @@ export const profileBadgeLimiter = oneBucketLimit('profile-badge', 60 * 1000, 60
 export const notificationPrefsLimiter = oneBucketLimit('notification-prefs', 60 * 1000, 30);
 export const emailUnsubscribeLimiter = oneBucketLimit('email-unsubscribe', 10 * 60 * 1000, 20);
 export const digestSampleLimiter = oneBucketLimit('digest-sample', 60 * 60 * 1000, 6);
+// Open meeting times (14 Dec 2026): read when Edit profile opens and saved now and then; 30 a minute per member.
+export const openTimesLimiter = oneBucketLimit('open-times', 60 * 1000, 30);

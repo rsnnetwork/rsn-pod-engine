@@ -7,7 +7,7 @@
 // panel's own lock still keeps the gesture off the page behind it.
 
 import type { RefObject } from 'react';
-import { cellAriaLabel, cellState, cellText, dayLabel, type CellState } from './scheduler-flow';
+import { cellAriaLabel, cellState, cellText, dayLabel, type CellState, type OpenCells } from './scheduler-flow';
 import { BUSY_ARIA_SUFFIX, BUSY_CELL_WORD } from '../calendar/calendar-words';
 
 const CELL_CLASS: Record<CellState, string> = {
@@ -17,7 +17,14 @@ const CELL_CLASS: Record<CellState, string> = {
   mine: 'border-rsn-red bg-rsn-red-light text-rsn-red',
   theirs: 'border-gray-300 bg-white text-gray-700 hover:border-gray-400',
   free: 'border-gray-200 bg-white text-gray-600 hover:border-gray-300',
+  // Open meeting times (14 Dec 2026): theirs to book, mine set on Edit profile, and a time I am booked at elsewhere.
+  open: 'border-dashed border-emerald-500 bg-white text-emerald-800 hover:bg-emerald-50',
+  'own-open': 'border-dashed border-rsn-red bg-white text-rsn-red',
+  taken: 'border-gray-200 bg-gray-100 text-gray-500',
 };
+
+/** The cells a tap picks or unpicks; the others open the confirm card, show the meeting or say why not. */
+const TOGGLES = new Set<CellState>(['free', 'mine', 'theirs', 'unsent-both']);
 
 interface Props {
   gridRef: RefObject<HTMLDivElement>;
@@ -38,10 +45,12 @@ interface Props {
    * busy time can still be picked. Empty when no calendar is connected or calendar free/busy is off.
    */
   busy?: ReadonlySet<string>;
+  /** Open meeting times (14 Dec 2026): each person's, and the times the member is booked at elsewhere. */
+  open?: OpenCells;
 }
 
 export default function SchedulerSlotGrid({
-  gridRef, dayKey, slots, labels, partnerLines, mine, saved, theirs, booked, flashKey, onPress, busy,
+  gridRef, dayKey, slots, labels, partnerLines, mine, saved, theirs, booked, flashKey, onPress, busy, open,
 }: Props) {
   return (
     <div
@@ -55,7 +64,7 @@ export default function SchedulerSlotGrid({
       ) : (
         <div className="grid grid-cols-3 gap-1.5 min-[420px]:grid-cols-4 md:grid-cols-6">
           {slots.map((key, i) => {
-            const state = cellState({ key, mine, saved, theirs, booked });
+            const state = cellState({ key, mine, saved, theirs, booked, open });
             const isBusy = busy?.has(key) === true;
             const text = cellText(state) || (isBusy ? BUSY_CELL_WORD : '');
             const theirTime = partnerLines?.[i] ?? null;
@@ -65,7 +74,8 @@ export default function SchedulerSlotGrid({
                 type="button"
                 data-slot={key}
                 onClick={() => onPress(state, key)}
-                aria-pressed={state === 'agreed' || state === 'booked' ? undefined : mine.has(key)}
+                aria-pressed={TOGGLES.has(state) ? mine.has(key) : undefined}
+                aria-disabled={state === 'taken' ? true : undefined}
                 aria-label={cellAriaLabel(state, labels[i]) + (theirTime ? `, ${theirTime}` : '') + (isBusy ? BUSY_ARIA_SUFFIX : '')}
                 data-busy={isBusy ? 'true' : undefined}
                 className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-0.5 text-center leading-tight transition-colors ${

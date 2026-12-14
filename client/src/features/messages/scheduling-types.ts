@@ -23,6 +23,13 @@ export interface Scheduling {
   callsUnlocked?: boolean;
   /** The zone saved on the other person's profile (29 Nov 2026): a real zone, or null when unknown. */
   partnerTimeZone?: string | null;
+  /** Open meeting times (14 Dec 2026): mine and theirs as slots of the next two weeks, less times either is booked
+   *  elsewhere; `busy` is the times I am booked at in another conversation. Absent from a conflict's details. */
+  mineOpen?: string[];
+  theirsOpen?: string[];
+  busy?: string[];
+  /** I have open times saved (else the scheduler says where to set them). */
+  hasOpenTimes?: boolean;
 }
 
 export const schedulingKey = (conversationId: string) => ['meetingScheduling', conversationId] as const;

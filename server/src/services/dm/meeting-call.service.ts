@@ -31,6 +31,7 @@ import * as blockService from '../block/block.service';
 import { presenceState } from '../presence/presence.service';
 import { stampAttendance } from '../meetings/meeting.service';
 import { emitMeetingChanged } from '../meetings/meeting-tags';
+import { emitScheduleChanged } from '../meetings/open-times.service';
 import { CURRENT_MEETING_ID } from '../meetings/current-meeting';
 import { requireConnection, requireMembers } from './call-eligibility';
 
@@ -588,6 +589,8 @@ export async function acceptCallRequest(requestId: string, userId: string): Prom
   await closeCalleeBanners(rq);
   await emitCallChanged(rq.conversation_id, [rq.from_user_id, rq.to_user_id]);
   await emitMeetingChanged(meetingId, [rq.from_user_id, rq.to_user_id]);
+  // The call takes their time now, in every conversation's scheduler (14 Dec 2026).
+  await emitScheduleChanged([rq.from_user_id, rq.to_user_id]);
   const token = await getCallToken(rq.conversation_id, userId, rq.kind);
   return { ...token, conversationId: rq.conversation_id };
 }
