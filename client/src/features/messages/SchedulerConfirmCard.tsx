@@ -21,6 +21,8 @@ interface Props {
   /** What stands in the way of the button, or null. */
   reason: string | null;
   durationText: string;
+  /** Their open time allows this many minutes from here; null when they picked the time, which sets no end. */
+  most: number | null;
   onDuration: (text: string) => void;
   kind: 'audio' | 'video';
   onKind: (kind: 'audio' | 'video') => void;
@@ -35,10 +37,11 @@ interface Props {
 }
 
 export default function SchedulerConfirmCard({
-  cardRef, slot, zone, partner, zoneText, moving, reason, durationText, onDuration, kind, onKind,
+  cardRef, slot, zone, partner, zoneText, moving, reason, durationText, most, onDuration, kind, onKind,
   busy, sendingThis, canRemove, onConfirm, onCancel, onRemove,
 }: Props) {
-  const minutes = meetingLength(durationText);
+  const minutes = meetingLength(durationText, most);
+  const longest = Math.min(MAX_DURATION, most ?? MAX_DURATION);
   const label = slotLabel(slot, zone);
   const theirTime = partnerTime(slot, zone, partner);
   return (
@@ -57,7 +60,7 @@ export default function SchedulerConfirmCard({
           type="number"
           inputMode="numeric"
           min={MIN_DURATION}
-          max={MAX_DURATION}
+          max={longest}
           step={5}
           value={durationText}
           onChange={e => onDuration(e.target.value)}
@@ -84,7 +87,7 @@ export default function SchedulerConfirmCard({
       <p id="confirm-summary" className="text-xs text-emerald-900" data-testid="confirm-summary">
         {minutes !== null
           ? `${label} · ${minutes} min · ${kind === 'audio' ? 'Audio' : 'Video'} call`
-          : `Length must be ${MIN_DURATION}–${MAX_DURATION} minutes.`}
+          : `Length must be ${MIN_DURATION}–${longest} minutes.${longest === most ? ' Their open time ends then.' : ''}`}
       </p>
       {reason && (
         <p className="text-xs font-medium text-rsn-red" role="status" data-testid="confirm-card-reason">{reason}</p>

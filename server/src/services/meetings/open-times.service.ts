@@ -2,15 +2,17 @@
 //
 // A member's weekly ranges (migration 165) and the meetings that make them busy, read for the scheduler of one
 // conversation (meeting-windows.service.ts): the times each person offers there are what they picked in that
-// conversation plus their open times, less every half hour they are already booked in another conversation. The
+// conversation plus their open times, less the minutes they are already booked in another conversation. The
 // rules on times are in open-times.ts; this file reads and writes the rows and tells the screens that read them.
 
-import { ErrorCodes, canonicalTimeZone } from '@rsn/shared';
+import { ErrorCodes, canonicalTimeZone, type OpenSpan } from '@rsn/shared';
 import { query, transaction } from '../../db';
 import logger from '../../config/logger';
 import { AppError } from '../../middleware/errors';
 import { activeMemberSql } from '../users/active-member';
-import { OPEN_TIMES_DAYS, busySlots, openSlots, openTimesProblem, type OpenRange } from './open-times';
+import {
+  OPEN_TIMES_DAYS, freeSpans, meetingSpans, openSpans, openTimesProblem, spanSlots, spansToAnswer, type OpenRange, type Span,
+} from './open-times';
 
 export interface OpenTimes {
   /** The zone the ranges are on, as saved; null when the member has none. */
@@ -59,25 +61,25 @@ export async function saveOpenTimes(userId: string, timeZone: string, ranges: Op
 }
 
 /**
- * The slots each of these members offers through open times from `now`, for the next two weeks, and whether they have
- * any saved. Active members only. Read on `db`, so a booking reads it on its own connection.
+ * The stretches of time each of these members keeps open from `now`, for the next two weeks, and whether they have any
+ * saved. Active members only. Read on `db`, so a booking reads it on its own connection.
  */
-async function openSlotsOf(
+async function openSpansOf(
   userIds: string[],
   now: number,
   db: { query: typeof query },
-): Promise<Map<string, { slots: string[]; saved: boolean }>> {
+): Promise<Map<string, { spans: Span[]; saved: boolean }>> {
   const r = await db.query<RangeRow>(
     `SELECT o.user_id, o.weekday, o.start_min, o.end_min, o.time_zone
        FROM member_open_times o JOIN users u ON u.id = o.user_id
       WHERE o.user_id = ANY($1::uuid[]) AND ${activeMemberSql('u')}`,
     [userIds],
   );
-  const out = new Map<string, { slots: string[]; saved: boolean }>();
+  const out = new Map<string, { spans: Span[]; saved: boolean }>();
   for (const id of userIds) {
     const rows = r.rows.filter((row) => row.user_id === id);
     out.set(id, {
-      slots: rows.length ? openSlots(rows.map(toRange), rows[0].time_zone, now, OPEN_TIMES_DAYS) : [],
+      spans: rows.length ? openSpans(rows.map(toRange), rows[0].time_zone, now, OPEN_TIMES_DAYS) : [],
       saved: rows.length > 0,
     });
   }
@@ -85,15 +87,15 @@ async function openSlotsOf(
 }
 
 /**
- * The slots each of these members is booked at in a conversation other than this one: a meeting that is scheduled and
- * has not ended. A meeting in this conversation is the one the scheduler itself shows (and may move), so it is left out.
+ * When each of these members is booked in a conversation other than this one, to the minute: a meeting that is scheduled
+ * and has not ended. A meeting in this conversation is the one the scheduler itself shows (and may move), so it is left out.
  */
 export async function busyElsewhere(
   userIds: string[],
   conversationId: string,
   now: number,
   db: { query: typeof query } = { query },
-): Promise<Map<string, Set<string>>> {
+): Promise<Map<string, Span[]>> {
   const r = await db.query<{ user_a_id: string; user_b_id: string; start_at: Date; duration_min: number }>(
     `SELECT user_a_id, user_b_id, start_at, duration_min FROM meetings
       WHERE status = 'scheduled'
@@ -105,9 +107,9 @@ export async function busyElsewhere(
       LIMIT 500`,
     [userIds, conversationId, new Date(now), OPEN_TIMES_DAYS + 31],
   );
-  const out = new Map<string, Set<string>>();
+  const out = new Map<string, Span[]>();
   for (const id of userIds) {
-    out.set(id, busySlots(r.rows
+    out.set(id, meetingSpans(r.rows
       .filter((m) => m.user_a_id === id || m.user_b_id === id)
       .map((m) => ({ startAt: m.start_at, durationMin: m.duration_min }))));
   }
@@ -116,10 +118,14 @@ export async function busyElsewhere(
 
 /** What open times and other bookings add to one conversation's scheduler, for the viewer and the other person. */
 export interface ScheduleExtras {
+  /** The times each offers through open times, as slot keys. */
   mineOpen: string[];
   theirsOpen: string[];
-  myBusy: Set<string>;
-  theirBusy: Set<string>;
+  /** The open time behind them: how long a meeting may run, and whether a typed time falls inside it. */
+  mineOpenSpans: OpenSpan[];
+  theirsOpenSpans: OpenSpan[];
+  myBusy: Span[];
+  theirBusy: Span[];
   hasOpenTimes: boolean;
 }
 
@@ -135,15 +141,20 @@ export async function scheduleExtras(
   db: { query: typeof query } = { query },
 ): Promise<ScheduleExtras> {
   // One after the other: a booking passes its transaction's own client, which runs one statement at a time.
-  const open = await openSlotsOf([me, partner], now, db);
+  const open = await openSpansOf([me, partner], now, db);
   const busy = await busyElsewhere([me, partner], conversationId, now, db);
-  const myBusy = busy.get(me) ?? new Set<string>();
-  const theirBusy = busy.get(partner) ?? new Set<string>();
+  const myBusy = busy.get(me) ?? [];
+  const theirBusy = busy.get(partner) ?? [];
+  const mine = open.get(me)?.spans ?? [];
+  const theirs = open.get(partner)?.spans ?? [];
+  // Their open times I could not take either (I am booked then) are not offered to me.
+  const eitherBusy = [...theirBusy, ...myBusy];
   return {
     hasOpenTimes: open.get(me)?.saved ?? false,
-    mineOpen: (open.get(me)?.slots ?? []).filter((k) => !myBusy.has(k)),
-    // Their open times I could not take either (I am booked then) are not offered to me.
-    theirsOpen: (open.get(partner)?.slots ?? []).filter((k) => !theirBusy.has(k) && !myBusy.has(k)),
+    mineOpen: spanSlots(mine, myBusy, now),
+    theirsOpen: spanSlots(theirs, eitherBusy, now),
+    mineOpenSpans: spansToAnswer(freeSpans(mine, myBusy), now),
+    theirsOpenSpans: spansToAnswer(freeSpans(theirs, eitherBusy), now),
     myBusy,
     theirBusy,
   };

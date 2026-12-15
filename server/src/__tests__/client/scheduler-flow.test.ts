@@ -162,10 +162,21 @@ describe('"Another time": a typed time is the slot it means on that day', () => 
     expect(typedSlot('2026-10-27', ' 21:30 ', CPH)).toBe('2026-10-27T20:30:00Z');
   });
 
-  it('any other minute goes to the nearest half hour, a tie to the later one, and nothing leaves the day', () => {
-    expect(typedSlot('2026-10-27', '13:14', CPH)).toBe('2026-10-27T12:00:00Z');
-    expect(typedSlot('2026-10-27', '13:15', CPH)).toBe('2026-10-27T12:30:00Z');
-    expect(typedSlot('2026-10-27', '23:50', CPH)).toBe('2026-10-27T22:30:00Z');
+  it('a quarter or twenty past stays what was typed (Shradha, 15 Dec 2026), to the nearest five minutes, inside the day', () => {
+    expect(typedSlot('2026-10-27', '18:15', CPH)).toBe('2026-10-27T17:15:00Z');
+    expect(typedSlot('2026-10-27', '18:20', CPH)).toBe('2026-10-27T17:20:00Z');
+    expect(typedSlot('2026-10-27', '13:14', CPH)).toBe('2026-10-27T12:15:00Z');
+    expect(typedSlot('2026-10-27', '23:50', CPH)).toBe('2026-10-27T22:50:00Z');
+    expect(typedSlot('2026-10-27', '23:59', CPH)).toBe('2026-10-27T22:55:00Z');
+  });
+
+  it('in a zone off the half hour the typed time is that time there, from the day\'s first minutes to its last', () => {
+    const KTM = 'Asia/Kathmandu';
+    for (const typed of ['00:00', '00:10', '09:00', '18:20', '23:55']) {
+      const key = typedSlot('2026-10-27', typed, KTM)!;
+      expect(slotTime(key, KTM)).toBe(typed);
+      expect(dayKeyOf(key, KTM)).toBe('2026-10-27');
+    }
   });
 
   it('on the clock-change nights: a time that does not exist goes to the nearest that does, a repeated one to the first', () => {
@@ -418,7 +429,7 @@ describe('a Move or a Confirm that fails says why, and where the meeting is', ()
   it('Move and Confirm say which meeting they saw (expectedWindow: its window, or null for none)', () => {
     const confirm = handler(container(), 'confirm');
     expect(confirm).toMatch(/const expectedWindow = data\.confirmed\?\.window \?\? null;/);
-    expect(confirm).toMatch(/scheduling\/confirm`, \{ window: key, durationMin, type: meetingKind, expectedWindow \}\);/);
+    expect(confirm).toMatch(/scheduling\/confirm`, \{ window: key, durationMin: cardMin, type: meetingKind, expectedWindow \}\);/);
   });
 
   it('no answer, or the server\'s own fault: nothing moved, try again', () => {
@@ -652,7 +663,7 @@ describe('the scheduler on screen', () => {
   it('a failed Move or Confirm keeps the card open to retry, says why at once, and frees the button at once', () => {
     const confirm = handler(container(), 'confirm');
     // The card closes only once the request has succeeded; the success is said before the thread refreshes.
-    expect(confirm).toMatch(/scheduling\/confirm`, \{ window: key, durationMin, type: meetingKind, expectedWindow \}\);\s*setFinalizing\(null\);/);
+    expect(confirm).toMatch(/scheduling\/confirm`, \{ window: key, durationMin: cardMin, type: meetingKind, expectedWindow \}\);\s*setFinalizing\(null\);/);
     // 11 Nov 2026 (RSN 09): the toast is the booking sentence, from the confirm's own answer (whether my invitation went).
     expect(confirm).toMatch(/addToast\(confirmedMessage\(\(res\.data\?\.data as Scheduling \| undefined\)\?\.confirmed\?\.inviteEmail, moving\), 'success'\);\s*void refreshThread\(\);/);
     // The failure is said first, from the refusal itself, and the refresh is not waited on (no await anywhere in the catch).
@@ -663,13 +674,13 @@ describe('the scheduler on screen', () => {
     expect(failure.indexOf('void queryClient.invalidateQueries({ queryKey: schedulingKey(conversationId) });')).toBeGreaterThan(toastAt);
     expect(failure).not.toMatch(/await/);
     // A retry that works takes the failures it followed down.
-    expect(confirm).toMatch(/ownConfirm\.current = \{ window: key, durationMin, type: meetingKind \};\s*dismissFailures\(\);/);
+    expect(confirm).toMatch(/ownConfirm\.current = \{ window: key, durationMin: cardMin, type: meetingKind \};\s*dismissFailures\(\);/);
     expect(handler(container(), 'dismissFailures')).toMatch(/failureToasts\.current\.includes\(t\.message\)\) removeToast\(t\.id\)/);
   });
 
   it('the card states what stands in its way only when it is true: started, or no longer saved by both on a newer answer', () => {
     const src = container();
-    expect(src).toMatch(/:\s*cardBlock\(finalizing, \{\s*now,\s*bothSaved: \(savedMine\.has\(finalizing\) && theirSet\.has\(finalizing\)\) \|\| model\.bookable\.includes\(finalizing\),\s*freshSinceOpen: !!cardBasis\.current && dataUpdatedAt > cardBasis\.current\.openedAt,/);
+    expect(src).toMatch(/:\s*cardBlock\(finalizing, \{\s*now,\s*bothSaved: \(savedMine\.has\(finalizing\) && theirSet\.has\(finalizing\)\) \|\| \(finalizing !== bookedKey && canBook\(data, finalizing, now\)\),\s*freshSinceOpen: !!cardBasis\.current && dataUpdatedAt > cardBasis\.current\.openedAt,/);
     expect(src).toMatch(/const cardReason = !finalizing\s*\?\s*null/);
     expect(src).toMatch(/reason=\{act\.cardReason\}/);
     // Not "is it confirmable", which also drops the booked time and made a card on its own meeting say "no longer free".
@@ -690,7 +701,7 @@ describe('the scheduler on screen', () => {
   it('the panel catching up with the member\'s OWN Move is not someone else\'s change: an open card follows it quietly', () => {
     const src = container();
     // Remembered when the Move succeeds, before the panel has heard it back…
-    expect(handler(src, 'confirm')).toMatch(/setFinalizing\(null\);\s*ownConfirm\.current = \{ window: key, durationMin, type: meetingKind \};/);
+    expect(handler(src, 'confirm')).toMatch(/setFinalizing\(null\);\s*ownConfirm\.current = \{ window: key, durationMin: cardMin, type: meetingKind \};/);
     // …and a card opened on the meeting as it was takes the new one as its basis (and its length and kind, if untouched),
     // with no "Your meeting is now on …".
     const effect = src.slice(src.indexOf('const caughtUp = '));

@@ -15,7 +15,9 @@ import { query, transaction } from '../../db';
 import config from '../../config';
 import logger from '../../config/logger';
 import { AppError, ConflictError, NotFoundError } from '../../middleware/errors';
-import { ErrorCodes, canonicalTimeZone, type InviteEmailState } from '@rsn/shared';
+import {
+  ErrorCodes, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, canonicalTimeZone, openMinutesLeft, type InviteEmailState, type OpenSpan,
+} from '@rsn/shared';
 import * as dmService from './dm.service';
 import { REQUEST_MESSAGE_MAX } from '../poke/request-message';
 import { combinedRequestMessage } from '../poke/request-text';
@@ -25,7 +27,7 @@ import { meetingTime } from '../meetings/meeting-time';
 import { CURRENT_MEETING_ID, lockConversation } from '../meetings/current-meeting';
 import { canVideoCall } from './call-eligibility';
 import { activeMemberSql } from '../users/active-member';
-import { busySlots } from '../meetings/open-times';
+import { busySlots, clashes } from '../meetings/open-times';
 import { emitScheduleChanged, lockPeople, scheduleExtras, type ScheduleExtras } from '../meetings/open-times.service';
 
 export const DAYPARTS = ['morning', 'afternoon', 'evening'] as const;
@@ -35,7 +37,8 @@ export const HORIZON_DAYS = 30; // selections allowed today..today+30
 const WINDOW_RE = /^(\d{4})-(\d{2})-(\d{2}):(morning|afternoon|evening)$/;
 // 9 Sep 2026 (Stefan): concrete 30-minute slots stored as UTC instants, so two
 // timezones overlap on the same instant and each side renders its own local
-// time. 'YYYY-MM-DDTHH:MM:00Z' — minutes must be :00 or :30.
+// time. 'YYYY-MM-DDTHH:MM:00Z'. The grid shows half hours; since 15 Dec 2026 a
+// typed time is any five minutes (Shradha: 18:15 is 18:15, not 18:30).
 const SLOT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):00Z$/;
 export const SLOT_MINUTES = 30;
 /** Is this key a concrete time slot (vs a legacy day-part window)? */
@@ -95,7 +98,11 @@ export interface ConversationScheduling {
   /** The other person's open times as slots, less the times either of the two is booked elsewhere. One can be booked
    *  with Confirm alone: offering it was their agreement. */
   theirsOpen: string[];
-  /** The slots the viewer is booked at in another conversation: nobody can book them here. */
+  /** The open time behind those two lists (15 Dec 2026): a meeting booked on an open time alone stays inside one of
+   *  these, so the screen knows 18:00 is open for 20 minutes, and that a typed 18:10 is open too. */
+  mineOpenSpans: OpenSpan[];
+  theirsOpenSpans: OpenSpan[];
+  /** The times the viewer is booked at in another conversation: nobody can book them here. */
   busy: string[];
   /** The viewer has open times saved (the scheduler says where to set them when not). */
   hasOpenTimes: boolean;
@@ -103,13 +110,14 @@ export interface ConversationScheduling {
 
 /** The scheduling answer as it is built from the conversation alone, before canCall, the partner's zone and the open
  *  times are read. A conflict's details carry it as it stands. */
-type SchedulingCore = Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone' | 'mineOpen' | 'theirsOpen' | 'busy' | 'hasOpenTimes'>;
+type SchedulingCore = Omit<ConversationScheduling,
+  'canCall' | 'partnerTimeZone' | 'mineOpen' | 'theirsOpen' | 'mineOpenSpans' | 'theirsOpenSpans' | 'busy' | 'hasOpenTimes'>;
 
 export type MeetingKind = 'audio' | 'video';
 
 /** A meeting with an exact time, as confirmInTx books it. */
 export interface ConfirmOptions {
-  /** The key both people saved: a 30-minute slot, or a legacy day part. */
+  /** The key both people saved: a time, or a legacy day part. */
   window: string;
   /** The meeting's start, an ISO instant. For a slot, the slot itself. */
   startAt: string;
@@ -160,13 +168,13 @@ export type ConfirmResult =
  * inside [today, today+HORIZON_DAYS] in UTC. `now` injectable for tests.
  */
 export function isValidWindowKey(key: string, now = new Date()): boolean {
-  // Concrete slot: a real instant, on a 30-minute boundary, from the current
+  // Concrete slot: a real instant, on a five-minute boundary, from the current
   // slot (30 min of grace) up to the horizon.
   const s = SLOT_RE.exec(key);
   if (s) {
     const t = new Date(key);
     if (isNaN(t.getTime()) || t.toISOString().replace('.000Z', 'Z') !== key) return false;
-    if (t.getUTCMinutes() % SLOT_MINUTES !== 0) return false;
+    if (t.getUTCMinutes() % TIME_STEP_MIN !== 0) return false;
     const delta = t.getTime() - now.getTime();
     return delta >= -SLOT_MINUTES * 60_000 && delta <= HORIZON_DAYS * 86_400_000;
   }
@@ -320,14 +328,36 @@ export function isPastKey(key: string, now = new Date()): boolean {
   return Date.UTC(Number(y), Number(mo) - 1, Number(d)) + 86_400_000 < now.getTime();
 }
 
+/** How long one person's open time still runs from this time, in minutes; null when it is not one worth offering. */
+function openFor(spans: readonly OpenSpan[], key: string): number | null {
+  const left = openMinutesLeft(spans, key);
+  return left >= OPEN_TIME_LEAST_MIN ? left : null;
+}
+
+/**
+ * The usual length of a meeting at this time: 30 minutes, or less where someone offers it only as an open time that is
+ * shorter (18:00 to 18:20 is a 20-minute slot, 15 Dec 2026). Null when one of the two does not offer it at all.
+ */
+function usualLength(key: string, mine: ReadonlySet<string>, theirs: ReadonlySet<string>, extras: ScheduleExtras): number | null {
+  const iOffer = mine.has(key) ? DEFAULT_MEETING_MIN : openFor(extras.mineOpenSpans, key);
+  const theyOffer = theirs.has(key) ? DEFAULT_MEETING_MIN : openFor(extras.theirsOpenSpans, key);
+  return iOffer === null || theyOffer === null ? null : Math.min(DEFAULT_MEETING_MIN, iOffer, theyOffer);
+}
+
 /**
  * The times both people offer, sorted: what each picked in this conversation or keeps as open times (14 Dec 2026),
  * never a time either of them is booked at in another conversation. Past ones stay; the caller drops them when it must.
  */
 function sharedTimes(mine: readonly string[], theirs: readonly string[], extras: ScheduleExtras): string[] {
-  const offeredByMe = new Set([...mine, ...extras.mineOpen]);
-  const free = (k: string) => !extras.myBusy.has(k) && !extras.theirBusy.has(k);
-  return [...new Set([...theirs, ...extras.theirsOpen])].filter(k => offeredByMe.has(k) && free(k)).sort();
+  const myPicks = new Set(mine);
+  const theirPicks = new Set(theirs);
+  return [...new Set([...mine, ...theirs, ...extras.mineOpen, ...extras.theirsOpen])].filter(k => {
+    const length = usualLength(k, myPicks, theirPicks, extras);
+    if (length === null) return false;
+    if (!isSlotKey(k)) return true; // a legacy day part has no minutes to clash
+    const at = Date.parse(k);
+    return !clashes(at, length, extras.myBusy) && !clashes(at, length, extras.theirBusy);
+  }).sort();
 }
 
 /**
@@ -350,14 +380,22 @@ function pickedShared(
 /** The answer as the viewer reads it once open times and other bookings are in: the partner's picks they are booked
  *  elsewhere at are gone, and the shared times count both kinds of offer. */
 function withOpenTimes(core: SchedulingCore, extras: ScheduleExtras): Omit<ConversationScheduling, 'canCall' | 'partnerTimeZone'> {
-  const theirs = core.theirs.filter(k => !extras.theirBusy.has(k));
+  const bookedAt = (k: string, busy: ScheduleExtras['myBusy']) => isSlotKey(k) && clashes(Date.parse(k), DEFAULT_MEETING_MIN, busy);
+  const theirs = core.theirs.filter(k => !bookedAt(k, extras.theirBusy));
+  const overlap = sharedTimes(core.mine, theirs, extras);
+  // Every half hour a meeting of mine touches, and any time of five minutes picked here that runs into one; but a time
+  // still offered for the minutes that are left is not taken.
+  const offered = new Set([...overlap, ...extras.mineOpen, ...extras.theirsOpen]);
+  const busy = new Set([...busySlots(extras.myBusy), ...[...core.mine, ...theirs].filter(k => bookedAt(k, extras.myBusy))]);
   return {
     ...core,
     theirs,
-    overlap: sharedTimes(core.mine, theirs, extras),
+    overlap,
     mineOpen: extras.mineOpen,
     theirsOpen: extras.theirsOpen,
-    busy: [...extras.myBusy].sort(),
+    mineOpenSpans: extras.mineOpenSpans,
+    theirsOpenSpans: extras.theirsOpenSpans,
+    busy: [...busy].filter(k => !offered.has(k)).sort(),
     hasOpenTimes: extras.hasOpenTimes,
   };
 }
@@ -573,7 +611,7 @@ export async function setAvailability(
         const confirmed = await confirmInTx(client, conversationId, userId, {
           window: overlapNow[0],
           startAt: overlapNow[0],
-          durationMin: meetingLength(booking.durationMin),
+          durationMin: agreedLength(booking.durationMin, overlapNow[0], after.rows, userId, extras),
           type: booking.type ?? 'video',
         });
         await client.query('RELEASE SAVEPOINT agreed_time');
@@ -665,6 +703,20 @@ const DEFAULT_MEETING_MIN = 30;
 /** A meeting's length in whole minutes, 5–240 (Ali, 9 Sep: any number of minutes the member types). */
 function meetingLength(minutes?: number | null): number {
   return Math.min(240, Math.max(5, Math.round(minutes ?? DEFAULT_MEETING_MIN)));
+}
+
+/**
+ * The length a save books its one shared time with. The usual 30 minutes gives way to a shorter open time, as nobody
+ * chose it; a length the member did choose is kept, and the booking refuses it where it does not fit (15 Dec 2026).
+ */
+function agreedLength(
+  asked: number | undefined, key: string, rows: Array<{ user_id: string; window_key: string }>, userId: string, extras: ScheduleExtras,
+): number {
+  const length = meetingLength(asked);
+  if (length !== DEFAULT_MEETING_MIN) return length;
+  const picks = (mine: boolean) => new Set(rows.filter(r => (r.user_id === userId) === mine).map(r => r.window_key));
+  // A pick of mine on their shorter open time, or of theirs on mine: the open time's own length.
+  return usualLength(key, picks(true), picks(false), extras) ?? length;
 }
 
 /** Where both people join a meeting: the pair's own call room. */
@@ -821,7 +873,7 @@ async function writeConfirmation(
 /**
  * May this time be booked, under the conversation's lock? Both people must offer it: each picked it here, or keeps it
  * as an open time, and one of the other person's open times needs only the booker's Confirm, as offering it was their
- * yes (14 Dec 2026). And no half hour of the meeting may fall on a meeting either of them has in another conversation:
+ * yes (14 Dec 2026). And no minute of the meeting may fall on a meeting either of them has in another conversation:
  * both people are held first (lockPeople), so two conversations booking one person at the same moment cannot both win.
  * A legacy day part has no time, so only the picks count for it.
  */
@@ -838,18 +890,17 @@ async function bookable(
 
   await lockPeople(client, [actorId, partnerId]);
   const extras = await scheduleExtras(conv.id, actorId, partnerId, Date.now(), client);
-  const theirOpen = extras.theirsOpen.includes(meeting.window);
-  const iOffer = picked(true) || extras.mineOpen.includes(meeting.window);
-  const theyOffer = picked(false) || theirOpen;
-  if (!theyOffer || !(iOffer || theirOpen)) return false;
-  const taken = busySlots([{ startAt: meeting.startAt, durationMin: meeting.durationMin ?? DEFAULT_MEETING_MIN }]);
-  if ([...taken].some(k => extras.myBusy.has(k) || extras.theirBusy.has(k))) return false;
-  // Resting on their open time alone, the meeting is what they offered: it starts at that time, and every half hour of
-  // it is one they offer (picked here or open). Otherwise one open half hour would book them for four hours.
+  const theirOpen = openFor(extras.theirsOpenSpans, meeting.window);
+  const iOffer = picked(true) || openFor(extras.mineOpenSpans, meeting.window) !== null;
+  if (!picked(false) && theirOpen === null) return false;
+  if (!iOffer && theirOpen === null) return false;
+  const start = meeting.startAt.getTime();
+  const length = meeting.durationMin ?? DEFAULT_MEETING_MIN;
+  if (clashes(start, length, extras.myBusy) || clashes(start, length, extras.theirBusy)) return false;
+  // Resting on their open time alone, the meeting is what they offered: it starts at that time and ends inside the same
+  // open time. Otherwise one open half hour would book them for four hours.
   if (picked(false)) return true;
-  if (meeting.startAt.getTime() !== Date.parse(meeting.window)) return false;
-  const theirs = new Set([...picks.filter(r => r.user_id !== actorId).map(r => r.window_key), ...extras.theirsOpen]);
-  return [...taken].every(k => theirs.has(k));
+  return start === Date.parse(meeting.window) && length <= (theirOpen ?? 0);
 }
 
 /**

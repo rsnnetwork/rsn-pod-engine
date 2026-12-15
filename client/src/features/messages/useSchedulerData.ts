@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { E } from '@/realtime/entities';
 import api from '@/lib/api';
 import {
-  SLOT_MINUTES, bookableTimes, confirmable, dayKeyOf, daySlots, hasStarted, isSlotKey, meetingStands, upcomingDays,
+  SLOT_MINUTES, confirmable, dayKeyOf, daySlots, dayTimes, hasStarted, isSlotKey, meetingStands, upcomingDays,
   type OpenCells,
 } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
@@ -47,14 +47,14 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
     mineOpen: new Set(data?.mineOpen ?? []),
     theirsOpen: new Set(data?.theirsOpen ?? []),
     taken: new Set(data?.busy ?? []),
+    mineSpans: data?.mineOpenSpans,
+    theirsSpans: data?.theirsOpenSpans,
   }), [data]);
   const standing = meetingStands(data?.confirmed, now);
   const bookedKey = standing && data?.confirmed && isSlotKey(data.confirmed.window) ? data.confirmed.window : null;
   // What can still be confirmed: times BOTH have saved, still ahead. With a
   // meeting standing, the others are where it can be moved to.
   const confirmables = confirmable(data?.overlap ?? [], now).filter(k => k !== bookedKey);
-  // What a Confirm can book: those, and the other person's open times.
-  const bookable = bookableTimes(data, now).filter(k => k !== bookedKey);
 
   // Until the member picks a day, open on the first day where you both can,
   // else where they can, else the first day on offer — so what matters is
@@ -66,12 +66,15 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
     const theirDays = new Set([...theirSet, ...open.theirsOpen].filter(ahead).map(k => dayKeyOf(k, zone)));
     return (days.find(d => bothDays.has(d.dayKey)) ?? days.find(d => theirDays.has(d.dayKey)) ?? days[0]).dayKey;
   }, [days, data, theirSet, open, zone, now]);
-  const current = days.find(d => d.dayKey === (selectedDay ?? autoDay)) ?? days[0];
+  const day = days.find(d => d.dayKey === (selectedDay ?? autoDay)) ?? days[0];
+  // Its half hours, and any other time on it that either of us offers or that is booked (15 Dec 2026: 18:15).
+  const offered = [...savedMine, ...theirSet, ...open.mineOpen, ...open.theirsOpen, ...(bookedKey ? [bookedKey] : [])];
+  const current = { dayKey: day.dayKey, slots: dayTimes(day.slots, offered, day.dayKey, zone) };
   // Times that have started are not offered: nobody can meet in the past.
   const visible = current.slots.filter(k => !hasStarted(k, now));
 
   return {
-    query, data, now, days, savedMine, theirSet, open, standing, bookedKey, confirmables, bookable, current, visible,
+    query, data, now, days, savedMine, theirSet, open, standing, bookedKey, confirmables, current, visible,
     /** When the server last answered: a card judges "no longer shared" only on an answer newer than itself. */
     dataUpdatedAt: query.dataUpdatedAt,
   };

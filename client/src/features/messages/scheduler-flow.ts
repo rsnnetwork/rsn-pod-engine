@@ -2,11 +2,14 @@
 // The scheduler's rules (26 Oct 2026). Pure on purpose (no React, axios, store, router or alias), so a test can run
 // them: server/src/__tests__/client/scheduler-flow.test.ts.
 //
-// Every time is a 30-minute slot stored as a UTC instant ("2026-10-25T12:00:00Z"), so two people in different zones
+// Every time is stored as a UTC instant ("2026-10-25T12:00:00Z"): the grid's half hours, and since 15 Dec 2026 any five
+// minutes a person typed or keeps open (Shradha: "in case i want 15 or 20 mins slot"). So two people in different zones
 // land on the same moment. A person sees that instant on their own clock, 24-hour, in the form the emails and bells
 // use ("Sun 25 Oct, 13:00"), with the zone named on screen.
 
-import { MEETING_GRACE_MIN, type InviteEmailState } from '@rsn/shared';
+import {
+  MEETING_GRACE_MIN, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, openMinutesLeft, type InviteEmailState, type OpenSpan,
+} from '@rsn/shared';
 import { errorMessage } from '../reason/errors';
 import { bookedSentence } from '../../components/calendar/invite-words';
 
@@ -29,7 +32,7 @@ export const STARTED_TIME = 'That time has started. Pick a later one.';
 
 // ---- slots -------------------------------------------------------------------------------------------------------
 
-/** A concrete 30-minute slot, as opposed to a legacy day part ("2026-10-25:evening"). */
+/** A concrete time, as opposed to a legacy day part ("2026-10-25:evening"). */
 export function isSlotKey(key: string): boolean {
   return SLOT_RE.test(key);
 }
@@ -104,7 +107,7 @@ export function addDays(dayKey: string, n: number): string {
 }
 
 /**
- * Every half hour of one calendar day in a zone, as slot keys, earliest first.
+ * Every half hour of one calendar day in a zone, as slot keys, earliest first: the cells the grid always shows.
  *
  * A day is not always 48 half hours. On 29 March 2026 the clocks in Europe went forward and the day had 23 hours; on
  * 25 October 2026 they went back and it had 25, with 02:00 and 02:30 happening twice. Building each time from the
@@ -122,6 +125,13 @@ export function daySlots(dayKey: string, zone: string): string[] {
     if (dayKeyOf(t, zone) === dayKey) out.push(slotKey(t));
   }
   return out;
+}
+
+/** The day's cells: its half hours, and any other time on that day someone picked, keeps open or has booked. */
+export function dayTimes(slots: readonly string[], offered: Iterable<string>, dayKey: string, zone: string): string[] {
+  const all = new Set(slots);
+  for (const k of offered) if (!all.has(k) && isSlotKey(k) && dayKeyOf(k, zone) === dayKey) all.add(k);
+  return all.size === slots.length ? [...slots] : [...all].sort();
 }
 
 /** A slot is past once it has started: it can no longer be picked or confirmed. */
@@ -295,9 +305,9 @@ export function zoneLine(zone: string, at: number): string {
 }
 
 /**
- * A time typed into "Another time" ("13:00", "9:30") as the slot it means on that day, or null when it is not a time.
- * The nearest half hour on that day's clock wins (13:14 is 13:00, a tie such as 13:15 goes to the later, 13:30); a
- * time the clocks skip that night goes to the nearest that exists, and one that happens twice to the first.
+ * A time typed into "Another time" ("13:00", "9:30", "18:15") as the slot it means on that day, or null when it is not
+ * a time. It stays the time that was typed, to the nearest five minutes (until 15 Dec 2026 18:15 became 18:30). A time
+ * the clocks skip that night goes to the nearest half hour that exists, and one that happens twice to the first.
  */
 export function typedSlot(dayKey: string, typed: string, zone: string): string | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(typed.trim());
@@ -305,21 +315,20 @@ export function typedSlot(dayKey: string, typed: string, zone: string): string |
   const hour = Number(m[1]);
   const minute = Number(m[2]);
   if (hour > 23 || minute > 59) return null;
-  const wanted = hour * 60 + minute;
-  let best: string | null = null;
-  let bestGap = Infinity;
-  let bestMinutes = -1;
-  for (const key of daySlots(dayKey, zone)) {
-    const w = wallClock(Date.parse(key), zone);
-    const minutes = w.hour * 60 + w.minute;
-    const gap = Math.abs(minutes - wanted);
-    if (gap < bestGap || (gap === bestGap && gap > 0 && minutes > bestMinutes)) {
-      best = key;
-      bestGap = gap;
-      bestMinutes = minutes;
-    }
+  const lastOfDay = 24 * 60 - TIME_STEP_MIN;
+  const wanted = Math.min(lastOfDay, Math.round((hour * 60 + minute) / TIME_STEP_MIN) * TIME_STEP_MIN);
+  const slots = daySlots(dayKey, zone);
+  if (!slots.length) return null;
+  const minutesAt = (ms: number) => { const w = wallClock(ms, zone); return w.hour * 60 + w.minute; };
+  // Inside one of UTC's half hours the clock just runs on. The one before the day's first may hold its first minutes
+  // (Kathmandu's midnight is 18:15 UTC).
+  const starts = slots.map((k) => Date.parse(k));
+  for (const start of [starts[0] - SLOT_MS, ...starts]) {
+    const ms = start + ((wanted - minutesAt(start) + 24 * 60) % (24 * 60)) * 60_000;
+    if (ms < start + SLOT_MS && dayKeyOf(ms, zone) === dayKey) return slotKey(ms);
   }
-  return best;
+  const gapOf = (key: string) => Math.abs(minutesAt(Date.parse(key)) - wanted);
+  return slots.reduce((best, key) => (gapOf(key) < gapOf(best) ? key : best));
 }
 
 // ---- meetings ----------------------------------------------------------------------------------------------------
@@ -327,10 +336,11 @@ export function typedSlot(dayKey: string, typed: string, zone: string): string |
 export const MIN_DURATION = 5;
 export const MAX_DURATION = 240;
 
-/** A typed meeting length in whole minutes, 5 to 240 (the server's bounds), or null. */
-export function meetingLength(text: string): number | null {
+/** A typed meeting length in whole minutes, 5 to 240 (the server's bounds) or to `most`, or null. */
+export function meetingLength(text: string, most: number | null = null): number | null {
   const minutes = Number(text);
-  return Number.isInteger(minutes) && minutes >= MIN_DURATION && minutes <= MAX_DURATION ? minutes : null;
+  const longest = Math.min(MAX_DURATION, most ?? MAX_DURATION);
+  return Number.isInteger(minutes) && minutes >= MIN_DURATION && minutes <= longest ? minutes : null;
 }
 
 /** The part of the scheduling answer these rules read. */
@@ -480,7 +490,13 @@ export interface OpenCells {
   mineOpen: ReadonlySet<string>;
   theirsOpen: ReadonlySet<string>;
   taken: ReadonlySet<string>;
+  /** The open time behind them (15 Dec 2026): how long each lasts, and whether a typed time falls inside one. */
+  mineSpans?: readonly OpenSpan[];
+  theirsSpans?: readonly OpenSpan[];
 }
+
+/** This time lies in one of these open times, with enough of it left to meet in. */
+const inOpenTime = (spans: readonly OpenSpan[] | undefined, key: string) => openMinutesLeft(spans, key) >= OPEN_TIME_LEAST_MIN;
 
 const NO_OPEN_CELLS: OpenCells = { mineOpen: new Set(), theirsOpen: new Set(), taken: new Set() };
 
@@ -492,11 +508,13 @@ export function cellState(c: {
   const open = c.open ?? NO_OPEN_CELLS;
   if (open.taken.has(c.key)) return 'taken';
   const minePicked = c.mine.has(c.key);
-  const iOffer = minePicked || open.mineOpen.has(c.key);
-  const theyOffer = c.theirs.has(c.key) || open.theirsOpen.has(c.key);
-  if (iOffer && theyOffer) {
-    return c.saved.has(c.key) || open.mineOpen.has(c.key) || open.theirsOpen.has(c.key) ? 'agreed' : 'unsent-both';
-  }
+  const theirsPicked = c.theirs.has(c.key);
+  // A time one of us picked or typed inside the other's open time is one they offer, though it is no cell of theirs.
+  const inMine = open.mineOpen.has(c.key) || (theirsPicked && inOpenTime(open.mineSpans, c.key));
+  const inTheirs = open.theirsOpen.has(c.key) || (minePicked && inOpenTime(open.theirsSpans, c.key));
+  const iOffer = minePicked || inMine;
+  const theyOffer = theirsPicked || inTheirs;
+  if (iOffer && theyOffer) return c.saved.has(c.key) || inMine || inTheirs ? 'agreed' : 'unsent-both';
   if (open.theirsOpen.has(c.key)) return 'open';
   if (minePicked) return 'mine';
   if (open.mineOpen.has(c.key)) return 'own-open';
@@ -506,6 +524,51 @@ export function cellState(c: {
 /** The times the member can book now: those both offer, and the other person's open times, still ahead. */
 export function bookableTimes(data: { overlap: readonly string[]; theirsOpen?: readonly string[] } | undefined, now: number): string[] {
   return [...new Set(confirmable([...(data?.overlap ?? []), ...(data?.theirsOpen ?? [])], now))].sort();
+}
+
+/** What a Confirm can book, as the answer says it. */
+interface BookableLike { overlap: readonly string[]; theirsOpen?: readonly string[]; theirsOpenSpans?: readonly OpenSpan[] }
+
+/** A Confirm can book this time: one both offer, one of their open times, or a time typed inside one of those. */
+export function canBook(data: BookableLike | undefined, key: string, now: number): boolean {
+  return bookableTimes(data, now).includes(key)
+    || (isSlotKey(key) && !hasStarted(key, now) && inOpenTime(data?.theirsOpenSpans, key));
+}
+
+/** The part of the answer that says how long a meeting at a time may be. */
+export interface LengthLike {
+  mine: readonly string[];
+  theirs: readonly string[];
+  mineOpenSpans?: readonly OpenSpan[];
+  theirsOpenSpans?: readonly OpenSpan[];
+}
+
+/**
+ * How long a meeting at this time can be (15 Dec 2026: 18:00 to 18:20 is a 20-minute slot).
+ *   most   the minutes left of their open time, when that alone is what they offer (the server refuses more); null
+ *          when they picked the time themselves, or an older server does not say.
+ *   usual  what the card opens with at most: also no longer than my own open time, when I did not pick the time here.
+ */
+export function slotLength(data: LengthLike | undefined, key: string): { most: number | null; usual: number | null } {
+  if (!data) return { most: null, usual: null };
+  const left = (picked: readonly string[], spans: readonly OpenSpan[] | undefined) =>
+    (picked.includes(key) ? null : openMinutesLeft(spans, key) || null);
+  const most = left(data.theirs, data.theirsOpenSpans);
+  const own = left(data.mine, data.mineOpenSpans);
+  return { most, usual: most !== null && own !== null ? Math.min(most, own) : most ?? own };
+}
+
+/** The length the card shows until the member types one: what they chose last, or the slot's own when that is shorter. */
+export function cardDuration(chosen: string, usual: number | null): string {
+  const minutes = meetingLength(chosen);
+  return usual !== null && (minutes === null || minutes > usual) ? String(usual) : chosen;
+}
+
+/** The minutes left on an open cell shorter than a half hour, for its words; null on any other. */
+export function shortSlot(state: CellState, key: string, open: OpenCells | undefined): number | null {
+  const spans = state === 'open' ? open?.theirsSpans : state === 'own-open' ? open?.mineSpans : undefined;
+  const left = openMinutesLeft(spans, key);
+  return left > 0 && left < SLOT_MINUTES ? left : null;
 }
 
 export const OWN_OPEN_TIME = 'This is one of your open times. You can change them on Edit profile.';

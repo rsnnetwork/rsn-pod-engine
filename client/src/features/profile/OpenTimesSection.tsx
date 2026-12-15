@@ -37,7 +37,7 @@ export default function OpenTimesSection() {
   });
 
   const form = useForm<OpenTimesValues>({ defaultValues: openTimesValues(undefined), resolver: formResolver(openTimesSchema) });
-  const { control, register, handleSubmit, reset, watch, formState: { errors, isDirty } } = form;
+  const { control, handleSubmit, reset, watch, formState: { errors, isDirty } } = form;
   const { fields, append, remove } = useFieldArray({ control, name: 'ranges' });
 
   // The form follows what is saved (a save on another device arrives as user:<you>:open-times) until the member starts
@@ -72,14 +72,15 @@ export default function OpenTimesSection() {
   const savedZone = data?.timeZone ?? null;
 
   return (
-    <div ref={cardRef} id={OPEN_TIMES_ANCHOR} className="scroll-mt-24">
+    // Above what follows on the page: a time list opened on the last days reaches past this card.
+    <div ref={cardRef} id={OPEN_TIMES_ANCHOR} className="relative z-10 scroll-mt-24">
       <Card className="animate-fade-in-up" data-testid="open-times-section">
         <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-gray-800">
           <CalendarClock className="h-5 w-5 text-rsn-red" aria-hidden="true" /> Your open times
         </h2>
         <p className="mb-1 text-xs text-gray-500">
           The times you are usually free to meet, set once. Everyone you talk to can book one of them, and a time you
-          book anywhere is taken everywhere.
+          book anywhere is taken everywhere. Type a time like 18:15 or pick one; for a short call, open 15 or 20 minutes.
         </p>
         <p className="mb-3 text-xs text-gray-500" data-testid="open-times-zone">
           Times are in your time zone, {zone}.
@@ -102,9 +103,11 @@ export default function OpenTimesSection() {
               <OpenTimesDayRow
                 key={d.weekday}
                 name={d.name}
-                rows={fields.map((f, index) => ({ index, key: f.id, weekday: ranges[index]?.weekday ?? f.weekday }))
+                rows={fields.map((f, index) => ({
+                  index, key: f.id, weekday: ranges[index]?.weekday ?? f.weekday, start: ranges[index]?.start ?? f.start,
+                }))
                   .filter((r) => r.weekday === d.weekday)}
-                register={register}
+                control={control}
                 canAdd={nextRange(ranges, d.weekday) !== null}
                 onAdd={() => { const next = nextRange(ranges, d.weekday); if (next) append(next); }}
                 onRemove={remove}

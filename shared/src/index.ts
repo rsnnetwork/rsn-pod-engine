@@ -440,3 +440,11 @@ export const preparedAffinity = _preparedAffinity;
 // The call link's "does the event still need something" (Part 3 Task 5 adds the questions): a VALUE the client calls.
 import { somethingMissing as _somethingMissing } from './types/call-link';
 export const somethingMissing = _somethingMissing;
+// Open meeting times (15 Dec 2026): VALUES the client uses, so each gets its own named export (see OPENINGS above).
+export * from './types/open-times';
+import {
+  OPEN_TIME_LEAST_MIN as _OPEN_TIME_LEAST_MIN, TIME_STEP_MIN as _TIME_STEP_MIN, openMinutesLeft as _openMinutesLeft,
+} from './types/open-times';
+export const OPEN_TIME_LEAST_MIN = _OPEN_TIME_LEAST_MIN;
+export const TIME_STEP_MIN = _TIME_STEP_MIN;
+export const openMinutesLeft = _openMinutesLeft;

@@ -7,7 +7,7 @@
 // panel's own lock still keeps the gesture off the page behind it.
 
 import type { RefObject } from 'react';
-import { cellAriaLabel, cellState, cellText, dayLabel, type CellState, type OpenCells } from './scheduler-flow';
+import { cellAriaLabel, cellState, cellText, dayLabel, shortSlot, type CellState, type OpenCells } from './scheduler-flow';
 import { BUSY_ARIA_SUFFIX, BUSY_CELL_WORD } from '../calendar/calendar-words';
 
 const CELL_CLASS: Record<CellState, string> = {
@@ -29,7 +29,8 @@ const TOGGLES = new Set<CellState>(['free', 'mine', 'theirs', 'unsent-both']);
 interface Props {
   gridRef: RefObject<HTMLDivElement>;
   dayKey: string;
-  /** The day's times that have not started, earliest first, and the words on each. */
+  /** The day's times that have not started, earliest first (its half hours and any other time offered), and the words
+   *  on each. */
   slots: readonly string[];
   labels: readonly string[];
   /** The other person's time at each, when their clock differs ("15:00 for Christof"), else null (29 Nov 2026). */
@@ -66,7 +67,8 @@ export default function SchedulerSlotGrid({
           {slots.map((key, i) => {
             const state = cellState({ key, mine, saved, theirs, booked, open });
             const isBusy = busy?.has(key) === true;
-            const text = cellText(state) || (isBusy ? BUSY_CELL_WORD : '');
+            const short = shortSlot(state, key, open);
+            const text = [cellText(state) || (isBusy ? BUSY_CELL_WORD : ''), short && `${short} min`].filter(Boolean).join(' ');
             const theirTime = partnerLines?.[i] ?? null;
             return (
               <button
@@ -76,7 +78,7 @@ export default function SchedulerSlotGrid({
                 onClick={() => onPress(state, key)}
                 aria-pressed={TOGGLES.has(state) ? mine.has(key) : undefined}
                 aria-disabled={state === 'taken' ? true : undefined}
-                aria-label={cellAriaLabel(state, labels[i]) + (theirTime ? `, ${theirTime}` : '') + (isBusy ? BUSY_ARIA_SUFFIX : '')}
+                aria-label={cellAriaLabel(state, labels[i]) + (short ? `, ${short} minutes` : '') + (theirTime ? `, ${theirTime}` : '') + (isBusy ? BUSY_ARIA_SUFFIX : '')}
                 data-busy={isBusy ? 'true' : undefined}
                 className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-0.5 text-center leading-tight transition-colors ${
                   CELL_CLASS[state]

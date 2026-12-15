@@ -8,12 +8,15 @@
 //     conversations, and a booking there at that time is refused (409 MEETING_TIME_NOT_SHARED), also for a time both
 //     picked by hand;
 //   - a save that picks exactly one of the other person's open times books it, as a save that agrees on one time does;
-//   - the migration's checks refuse a time off the half hour and an empty range.
+//   - a short or odd open time (18:00 to 18:20) is one slot of its length, booked inside it and to the minute (15 Dec);
+//   - the migrations' checks (165, 166) refuse a time off the five minutes and an empty range.
 //
 // Opt-in, because it needs the local scratch database (it refuses anything else):
 //   OPEN_TIMES_SQL_TEST_DB=postgresql://…@127.0.0.1:54329/rsn_c2 npx jest src/__tests__/services/meetings/open-times.sql.test.ts
 
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { Client } from 'pg';
 
 const url = process.env.OPEN_TIMES_SQL_TEST_DB;
@@ -57,7 +60,7 @@ suite('open meeting times on a real Postgres (one rolled-back transaction)', () 
   );
 
   beforeAll(async () => {
-    if (!/@127\.0\.0\.1:54329\//.test(url!)) throw new Error('Refusing: OPEN_TIMES_SQL_TEST_DB must be the local scratch database');
+    if (!/@127\.0\.0\.1:5433[0-9]\/|@127\.0\.0\.1:54329\//.test(url!)) throw new Error('Refusing: OPEN_TIMES_SQL_TEST_DB must be the local scratch database');
     mockClient = new Client({ connectionString: url });
     await mockClient.connect();
     await sql('BEGIN');
@@ -210,9 +213,85 @@ suite('open meeting times on a real Postgres (one rolled-back transaction)', () 
     });
   });
 
-  it('migration 165 refuses a time off the half hour and an empty range', async () => {
+  describe('short and typed open times (Shradha, 15 Dec 2026)', () => {
+    const p = { gil: randomUUID(), hal: randomUUID(), ivy: randomUUID() };
+    const c = { gilHal: '', gilIvy: '' };
+    const E = (hm: string) => `${day}T${hm}:00Z`;
+    const week = (...ranges: Array<[number, number]>) => [0, 1, 2, 3, 4, 5, 6]
+      .flatMap((weekday) => ranges.map(([startMin, endMin]) => ({ weekday, startMin, endMin })));
+    const confirm = (conversation: string, actor: string, at: string, durationMin: number) => confirmInTx(
+      mockClient as never, conversation, actor, { window: at, startAt: at, durationMin, type: 'video' });
+    const onlyToday = (keys: string[]) => keys.filter((k) => k.startsWith(day));
+
+    beforeAll(async () => {
+      for (const [name, id] of Object.entries(p)) {
+        await sql(
+          `INSERT INTO users (id, email, display_name, first_name, last_name, role, status, timezone)
+           VALUES ($1, $2, $3, $3, 'Test', 'member', 'active', 'UTC')`,
+          [id, `${name}-${tag}@getreason.app`, name],
+        );
+      }
+      const pair = (x: string, y: string) => (x < y ? [x, y] : [y, x]);
+      c.gilHal = (await sql(`INSERT INTO dm_conversations (user_a_id, user_b_id) VALUES ($1, $2) RETURNING id`, pair(p.gil, p.hal)))[0].id;
+      c.gilIvy = (await sql(`INSERT INTO dm_conversations (user_a_id, user_b_id) VALUES ($1, $2) RETURNING id`, pair(p.gil, p.ivy)))[0].id;
+      // Gil: 18:00 to 18:20, 18:20 to 18:35, and 19:00 to 20:00, every day.
+      await saveOpenTimes(p.gil, 'UTC', week([1080, 1100], [1100, 1115], [1140, 1200]));
+    });
+
+    it('each short time is one slot, and the answer says how long it lasts', async () => {
+      const hal = await getScheduling(c.gilHal, p.hal);
+      expect(onlyToday(hal.theirsOpen)).toEqual([E('18:00'), E('18:20'), E('19:00'), E('19:30')]);
+      expect(hal.theirsOpenSpans.filter((s) => s.from.startsWith(day))).toEqual([
+        { from: E('18:00'), to: E('18:20') }, { from: E('18:20'), to: E('18:35') }, { from: E('19:00'), to: E('20:00') },
+      ]);
+    });
+
+    it('it is booked for its length or less, never past its end, though the next open time follows at once', async () => {
+      await expect(confirm(c.gilHal, p.hal, E('18:00'), 30)).rejects.toMatchObject({ statusCode: 409, code: 'MEETING_TIME_NOT_SHARED' });
+      await sql('SAVEPOINT short');
+      expect((await confirm(c.gilHal, p.hal, E('18:00'), 20)).already).toBe(false);
+      await sql('ROLLBACK TO SAVEPOINT short');
+      expect((await confirm(c.gilHal, p.hal, E('18:00'), 15)).already).toBe(false);
+    });
+
+    it('the meeting takes its own minutes only: 18:20 is still open to Ivy, and 18:00 is not', async () => {
+      const ivy = await getScheduling(c.gilIvy, p.ivy);
+      expect(onlyToday(ivy.theirsOpen)).toEqual([E('18:20'), E('19:00'), E('19:30')]);
+      expect((await getScheduling(c.gilIvy, p.gil)).busy).toEqual([E('18:00')]);
+      await expect(confirm(c.gilIvy, p.ivy, E('18:10'), 10)).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    it('sending a pick on a 15-minute time books 15 minutes, not the usual 30', async () => {
+      const after = await setAvailability(c.gilIvy, p.ivy, [E('18:20')], { durationMin: 30 });
+      expect(after.confirmed).toMatchObject({ window: E('18:20'), durationMin: 15 });
+      await sql(`UPDATE meetings SET status = 'cancelled' WHERE conversation_id = $1`, [c.gilIvy]);
+      await sql(`UPDATE dm_conversations SET meeting_confirmed_window = NULL, meeting_start_at = NULL, current_meeting_id = NULL WHERE id = $1`, [c.gilIvy]);
+      await sql(`DELETE FROM meeting_availability WHERE conversation_id = $1`, [c.gilIvy]);
+    });
+
+    it('a time typed inside an open time (19:15 in 19:00 to 20:00) is one Gil offers', async () => {
+      await expect(confirm(c.gilIvy, p.ivy, E('19:15'), 60)).rejects.toMatchObject({ statusCode: 409 });
+      const after = await setAvailability(c.gilIvy, p.ivy, [E('19:15')], { durationMin: 30 });
+      expect(after.confirmed).toMatchObject({ window: E('19:15'), durationMin: 30 });
+      // Hal's view: the first slot keeps the fifteen minutes before it, the second the fifteen after.
+      const hal = await getScheduling(c.gilHal, p.hal);
+      expect(onlyToday(hal.theirsOpen)).toEqual([E('18:00'), E('18:20'), E('19:00'), E('19:45')]);
+      expect(hal.theirsOpenSpans.filter((s) => s.from.startsWith(`${day}T19`))).toEqual([
+        { from: E('19:00'), to: E('19:15') }, { from: E('19:45'), to: E('20:00') },
+      ]);
+    });
+  });
+
+  it('migration 166 takes five minutes, and is safe to run twice', async () => {
+    await sql(readFileSync(join(__dirname, '../../../db/migrations/166_open_times_five_minutes.sql'), 'utf8'));
+    await sql('SAVEPOINT five');
+    await sql(`INSERT INTO member_open_times (user_id, weekday, start_min, end_min, time_zone) VALUES ($1, 1, 545, 560, 'UTC')`, [ids.ben]);
+    await sql('ROLLBACK TO SAVEPOINT five');
+  });
+
+  it('the checks refuse a time off the five minutes and an empty range', async () => {
     await sql('SAVEPOINT bad');
-    await expect(sql(`INSERT INTO member_open_times (user_id, weekday, start_min, end_min, time_zone) VALUES ($1, 1, 545, 600, 'UTC')`, [ids.ben]))
+    await expect(sql(`INSERT INTO member_open_times (user_id, weekday, start_min, end_min, time_zone) VALUES ($1, 1, 547, 600, 'UTC')`, [ids.ben]))
       .rejects.toThrow(/check/i);
     await sql('ROLLBACK TO SAVEPOINT bad');
     await expect(sql(`INSERT INTO member_open_times (user_id, weekday, start_min, end_min, time_zone) VALUES ($1, 1, 600, 600, 'UTC')`, [ids.ben]))

@@ -4,10 +4,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  OWN_OPEN_TIME, TAKEN_TIME, bookableTimes, cellAriaLabel, cellState, cellText,
+  OWN_OPEN_TIME, TAKEN_TIME, bookableTimes, canBook, cardDuration, cellAriaLabel, cellState, cellText, dayTimes,
+  meetingLength, shortSlot, slotLength,
 } from '../../../../client/src/features/messages/scheduler-flow';
 import {
-  END_TIMES, START_TIMES, nextRange, openTimesBody, openTimesProblem, openTimesSchema, openTimesValues,
+  START_OPTIONS, endOptions, nextRange, openTimesBody, openTimesProblem, openTimesSchema, openTimesValues, readEnd, readStart,
+  showTime,
 } from '../../../../client/src/features/profile/open-times-form';
 
 const read = (rel: string) => fs.readFileSync(path.join(__dirname, '../../../../client/src', rel), 'utf8').replace(/\r\n/g, '\n');
@@ -62,7 +64,7 @@ describe('scheduler cells with open times', () => {
     // A pick of mine at a time I am now booked elsewhere can still be taken off (review, 14 Dec).
     expect(actions).toContain("if (state === 'taken') { if (mine.has(key)) toggle(key); else addToast(TAKEN_TIME, 'info'); return; }");
     expect(actions).toContain("return state === 'agreed' || state === 'open' ? openConfirm(key) : toggle(key);");
-    expect(actions).toContain('if (!bookableTimes(data, Date.now()).includes(slot) || slot === bookedKey) {');
+    expect(actions).toContain('if (!canBook(data, slot, Date.now()) || slot === bookedKey) {');
     expect(OWN_OPEN_TIME).toMatch(/Edit profile/);
     expect(TAKEN_TIME).toMatch(/already have a meeting/);
     const panel = read('features/messages/MeetingScheduler.tsx');
@@ -71,13 +73,97 @@ describe('scheduler cells with open times', () => {
   });
 });
 
+describe('short and typed times in the scheduler (15 Dec 2026)', () => {
+  const T = (hm: string) => `2030-01-07T${hm}:00Z`;
+  const now = Date.parse(T('09:00'));
+  const theirsOpenSpans = [{ from: T('18:00'), to: T('18:20') }, { from: T('19:00'), to: T('21:00') }];
+  const open = { mineOpen: none, theirsOpen: S(T('18:00'), T('19:00')), taken: none, theirsSpans: theirsOpenSpans };
+
+  it('an 18:00 to 18:20 cell says 20 min, a longer one nothing', () => {
+    expect(shortSlot('open', T('18:00'), open)).toBe(20);
+    expect(shortSlot('open', T('19:00'), open)).toBeNull();
+    expect(shortSlot('free', T('18:00'), open)).toBeNull();
+    expect(shortSlot('open', T('18:00'), { ...open, theirsSpans: undefined })).toBeNull(); // an older server
+  });
+
+  it('the card opens at the slot\'s length and cannot run past it, unless they picked the time themselves', () => {
+    const data = { mine: [] as string[], theirs: [] as string[], theirsOpenSpans };
+    expect(slotLength(data, T('18:00'))).toEqual({ most: 20, usual: 20 });
+    expect(cardDuration('30', 20)).toBe('20');
+    expect(cardDuration('15', 20)).toBe('15');
+    expect(cardDuration('45', 120)).toBe('45');
+    expect(cardDuration('45', null)).toBe('45');
+    expect(meetingLength('25', 20)).toBeNull();
+    expect(meetingLength('20', 20)).toBe(20);
+    expect(slotLength({ ...data, theirs: [T('18:00')] }, T('18:00'))).toEqual({ most: null, usual: null });
+    // Their pick on my own short open time: it opens at my length, and I may choose another.
+    expect(slotLength({ mine: [], theirs: [T('18:00')], mineOpenSpans: [{ from: T('18:00'), to: T('18:15') }] }, T('18:00')))
+      .toEqual({ most: null, usual: 15 });
+    expect(slotLength(undefined, T('18:00'))).toEqual({ most: null, usual: null });
+  });
+
+  it('a time typed inside their open time is one you both can, and can be booked; outside it is only mine', () => {
+    const typed = (key: string) => cellState({ key, mine: S(key), saved: none, theirs: none, booked: null, open });
+    expect(typed(T('19:15'))).toBe('agreed');
+    expect(typed(T('18:15'))).toBe('mine'); // five minutes are left of 18:00 to 18:20
+    expect(typed(T('17:45'))).toBe('mine');
+    // A half hour nobody picked is not marked, though it lies in their open time.
+    expect(cellState({ key: T('19:15'), mine: none, saved: none, theirs: none, booked: null, open })).toBe('free');
+    const data = { overlap: [], theirsOpen: [T('18:00'), T('19:00')], theirsOpenSpans };
+    expect(canBook(data, T('19:15'), now)).toBe(true);
+    expect(canBook(data, T('18:15'), now)).toBe(false);
+    expect(canBook(data, T('19:15'), Date.parse(T('19:15')))).toBe(false);
+  });
+
+  it('a time off the half hour gets its own cell on its day, in its place', () => {
+    const day = [T('18:00'), T('18:30')];
+    expect(dayTimes(day, [T('18:20'), T('18:00'), '2030-01-08T18:20:00Z', '2030-01-07:evening'], '2030-01-07', 'UTC'))
+      .toEqual([T('18:00'), T('18:20'), T('18:30')]);
+  });
+});
+
 describe('Your open times: the form', () => {
   const r = (weekday: number, start: string, end: string) => ({ weekday, start, end });
 
-  it('offers every half hour, ending at midnight at the latest', () => {
-    expect(START_TIMES[0]).toBe('00:00');
-    expect(START_TIMES).toHaveLength(48);
-    expect(END_TIMES[END_TIMES.length - 1]).toBe('24:00');
+  it('lists every half hour to start at, and ends counted from the start: 15, 20, 30, 45, 60 minutes, then half hours', () => {
+    expect(START_OPTIONS[0].value).toBe('00:00');
+    expect(START_OPTIONS).toHaveLength(48);
+    const ends = endOptions('18:00');
+    expect(ends.slice(0, 6)).toEqual([
+      { value: '18:15', note: '15 min' }, { value: '18:20', note: '20 min' }, { value: '18:30', note: '30 min' },
+      { value: '18:45', note: '45 min' }, { value: '19:00', note: '1 h' }, { value: '19:30', note: '1 h 30' },
+    ]);
+    expect(ends[ends.length - 1].value).toBe('24:00');
+    // An odd start still reaches the day's end, once; a late one has what is left; an unread one has every half hour.
+    expect(endOptions('22:50').map((o) => o.value)).toEqual(['23:05', '23:10', '23:20', '23:35', '23:50', '24:00']);
+    expect(endOptions('23:50').map((o) => o.value)).toEqual([]);
+    expect(endOptions('soon')).toHaveLength(48);
+    for (const start of START_OPTIONS) {
+      const values = endOptions(start.value).map((o) => o.value);
+      expect(new Set(values).size).toBe(values.length);
+    }
+  });
+
+  it('reads a time however it is typed (Shradha, 15 Dec: "it must let me type my options too like 18:00")', () => {
+    for (const typed of ['18:00', '1800', '18.00', '18', '6pm', '6 PM', '6:00 pm', ' 18:00 ', '18h00']) expect(readStart(typed)).toBe('18:00');
+    expect(readStart('815')).toBe('08:15');
+    expect(readStart('12am')).toBe('00:00');
+    expect(readStart('12:20pm')).toBe('12:20');
+    for (const typed of ['', 'soon', '25', '18:60', '24:00', '18:1', '13pm', '0am', '24:15']) expect(readStart(typed)).toBeNull();
+    for (const typed of ['24:00', '00:00', '0', 'midnight', '12am']) expect(readEnd(typed)).toBe('24:00');
+    expect(readEnd('18:20')).toBe('18:20');
+    expect(showTime('24:00')).toBe('midnight');
+    expect(showTime('18:1')).toBe('18:1');
+  });
+
+  it('a short open time is saved to the minute; what cannot be is said for its day', () => {
+    expect(openTimesProblem([r(1, '18:00', '18:15'), r(1, '18:15', '18:35')])).toBeNull();
+    expect(openTimesProblem([r(1, '18:00', '18:05')])).toBe('Monday: each open time is at least 10 minutes long.');
+    expect(openTimesProblem([r(2, '18:07', '19:00')])).toBe('Tuesday: times go in steps of 5 minutes, like 18:15 or 18:20.');
+    expect(openTimesProblem([r(2, '18:1', '19:00')])).toBe('Tuesday: enter each time like 18:15.');
+    expect(openTimesBody({ ranges: [r(1, '18:00', '18:20')] }, 'UTC').ranges).toEqual([{ weekday: 1, startMin: 1080, endMin: 1100 }]);
+    // Another time added while one is half typed still has somewhere to go.
+    expect(nextRange([r(1, '09:00', '10:00'), r(1, '18:00', '18:')], 1)).toEqual(r(1, '10:00', '11:00'));
   });
 
   it('names the day of a problem: reversed, overlapping, more than three', () => {

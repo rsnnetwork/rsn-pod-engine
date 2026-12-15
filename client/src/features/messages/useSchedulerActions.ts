@@ -8,8 +8,9 @@ import api from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { errorMessage } from '@/features/reason/errors';
 import {
-  NOT_SHARED, OWN_OPEN_TIME, TAKEN_TIME, bookableTimes, cardBlock, cardClosedText, cardSeed, confirmFailure, confirmedMessage, dayKeyOf,
-  isOwnConfirm, lastingRefusal, meetingLength, sameMeeting, saveMessage, saveOutcome, type CellState, type OwnConfirm,
+  NOT_SHARED, OWN_OPEN_TIME, TAKEN_TIME, canBook, cardBlock, cardClosedText, cardDuration, cardSeed, confirmFailure, confirmedMessage,
+  dayKeyOf, isOwnConfirm, lastingRefusal, meetingLength, sameMeeting, saveMessage, saveOutcome, slotLength, type CellState,
+  type OwnConfirm,
 } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
 import type { SchedulerData } from './useSchedulerData';
@@ -41,6 +42,9 @@ export function useSchedulerActions(o: ActionOptions) {
   const [finalizing, setFinalizing] = useState<string | null>(null);
   // The meeting the open card was opened on, the length and kind it seeded, and when.
   const cardBasis = useRef<{ meeting: Scheduling['confirmed']; seed: { duration: string; kind: string } | null; openedAt: number } | null>(null);
+  // Whether a length was typed on the open card. Until one is, the card shows what the member chose last, or the slot's
+  // own length when that is shorter (15 Dec 2026): opening a 20-minute slot never changes what they chose.
+  const [typedLength, setTypedLength] = useState(false);
   // A refusal pressing again would only repeat: its reason stays on the card, its button waits, until the
   // scheduling the panel reads changes (a new answer from the server is a new object; the same answer is not).
   const [refusal, setRefusal] = useState<{ slot: string; text: string; on: Scheduling | undefined } | null>(null);
@@ -56,6 +60,7 @@ export function useSchedulerActions(o: ActionOptions) {
     if (seed) { setDurationText(seed.duration); setMeetingKind(seed.kind); }
     cardBasis.current = { meeting: meeting ?? null, seed, openedAt: Date.now() };
     setRefusal(null);
+    setTypedLength(false);
     setAsking(false);
     setFinalizing(slot);
     selectDay(dayKeyOf(slot, zone));
@@ -95,14 +100,14 @@ export function useSchedulerActions(o: ActionOptions) {
       ? refusal.text
       : cardBlock(finalizing, {
         now,
-        bothSaved: (savedMine.has(finalizing) && theirSet.has(finalizing)) || model.bookable.includes(finalizing),
+        bothSaved: (savedMine.has(finalizing) && theirSet.has(finalizing)) || (finalizing !== bookedKey && canBook(data, finalizing, now)),
         freshSinceOpen: !!cardBasis.current && dataUpdatedAt > cardBasis.current.openedAt,
       });
 
   // The confirm card for a time both have saved, or one of the other person's open times: from a green or Open cell,
   // a chip, or the thread card's time. A time that is no longer shared is said so, not opened.
   const openConfirm = (slot: string) => {
-    if (!bookableTimes(data, Date.now()).includes(slot) || slot === bookedKey) {
+    if (!canBook(data, slot, Date.now()) || slot === bookedKey) {
       addToast(NOT_SHARED, 'info');
       return;
     }
@@ -145,6 +150,11 @@ export function useSchedulerActions(o: ActionOptions) {
 
   const durationMin = meetingLength(durationText);
   const durationOk = durationMin !== null;
+  // The card's own length: no longer than the open time it rests on.
+  const length = slotLength(data, finalizing ?? '');
+  const cardText = typedLength ? durationText : cardDuration(durationText, length.usual);
+  const cardMin = meetingLength(cardText, length.most);
+  const setCardText = (text: string) => { setTypedLength(true); setDurationText(text); };
 
   const refreshThread = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: schedulingKey(conversationId) }),
@@ -210,7 +220,7 @@ export function useSchedulerActions(o: ActionOptions) {
   // once; the panel's own refresh follows without anyone waiting on it (on a
   // bad connection that refresh can take a minute).
   const confirm = async (key: string) => {
-    if (confirming || durationMin === null || !data) return;
+    if (confirming || cardMin === null || !data) return;
     setConfirming(key);
     const moving = standing;
     const stays = data.confirmed?.startAt ?? null;
@@ -220,9 +230,9 @@ export function useSchedulerActions(o: ActionOptions) {
     try {
       // The slot IS the instant — the server stores it and every client
       // renders it in its own timezone.
-      const res = await api.post(`/dm/conversations/${conversationId}/scheduling/confirm`, { window: key, durationMin, type: meetingKind, expectedWindow });
+      const res = await api.post(`/dm/conversations/${conversationId}/scheduling/confirm`, { window: key, durationMin: cardMin, type: meetingKind, expectedWindow });
       setFinalizing(null);
-      ownConfirm.current = { window: key, durationMin, type: meetingKind };
+      ownConfirm.current = { window: key, durationMin: cardMin, type: meetingKind };
       dismissFailures();
       // The answer is the scheduling as it stands, with whether my invitation went by email (RSN 09).
       addToast(confirmedMessage((res.data?.data as Scheduling | undefined)?.confirmed?.inviteEmail, moving), 'success');
@@ -250,6 +260,6 @@ export function useSchedulerActions(o: ActionOptions) {
 
   return {
     saving, confirming, finalizing, setFinalizing, cardReason, openConfirm, requestClose, pressCell, removeTime, save,
-    discard, confirm,
+    discard, confirm, cardText, cardMost: length.most, setCardText,
   };
 }

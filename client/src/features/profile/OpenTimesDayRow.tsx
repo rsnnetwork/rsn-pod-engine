@@ -1,36 +1,57 @@
 // One day of "Your open times": its ranges, each a start and an end, with Remove, and Add time while the day has room.
-import type { UseFormRegister } from 'react-hook-form';
+import { Controller, type Control } from 'react-hook-form';
 import { Plus, X } from 'lucide-react';
-import { END_TIMES, START_TIMES, type OpenTimesValues } from './open-times-form';
-
-const SELECT = 'min-h-[44px] min-w-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-2 text-base text-[#1a1a2e] focus:outline-none focus:ring-2 focus:ring-[#1a1a2e] sm:text-sm';
+import TimeField from './TimeField';
+import { START_OPTIONS, endOptions, readEnd, readStart, showTime, type OpenTimesValues } from './open-times-form';
 
 interface Props {
   name: string;
-  /** This day's ranges: their place in the form's list, and their key. */
-  rows: Array<{ index: number; key: string }>;
-  register: UseFormRegister<OpenTimesValues>;
+  /** This day's ranges: their place in the form's list, their key, and the start the end list counts from. */
+  rows: Array<{ index: number; key: string; start: string }>;
+  control: Control<OpenTimesValues>;
   canAdd: boolean;
   onAdd: () => void;
   onRemove: (index: number) => void;
 }
 
-export default function OpenTimesDayRow({ name, rows, register, canAdd, onAdd, onRemove }: Props) {
+export default function OpenTimesDayRow({ name, rows, control, canAdd, onAdd, onRemove }: Props) {
   return (
     <fieldset className="border-t border-gray-100 py-2 first:border-t-0" data-testid={`open-times-${name.toLowerCase()}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <legend className="w-28 shrink-0 pt-2.5 text-sm font-medium text-gray-700">{name}</legend>
         <div className="min-w-0 flex-1 space-y-2">
           {rows.length === 0 && <p className="pt-2.5 text-sm text-gray-500">Not open</p>}
-          {rows.map(({ index, key }, n) => (
+          {rows.map(({ index, key, start }, n) => (
             <div key={key} className="flex items-center gap-2">
-              <select aria-label={`${name}, open time ${n + 1}, from`} {...register(`ranges.${index}.start`)} className={SELECT}>
-                {START_TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              <Controller
+                control={control}
+                name={`ranges.${index}.start`}
+                render={({ field }) => (
+                  <TimeField
+                    label={`${name}, open time ${n + 1}, from`}
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={START_OPTIONS}
+                    parse={readStart}
+                    show={showTime}
+                  />
+                )}
+              />
               <span className="shrink-0 text-sm text-gray-500">to</span>
-              <select aria-label={`${name}, open time ${n + 1}, until`} {...register(`ranges.${index}.end`)} className={SELECT}>
-                {END_TIMES.map((t) => <option key={t} value={t}>{t === '24:00' ? 'midnight' : t}</option>)}
-              </select>
+              <Controller
+                control={control}
+                name={`ranges.${index}.end`}
+                render={({ field }) => (
+                  <TimeField
+                    label={`${name}, open time ${n + 1}, until`}
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={endOptions(start)}
+                    parse={readEnd}
+                    show={showTime}
+                  />
+                )}
+              />
               <button
                 type="button"
                 onClick={() => onRemove(index)}

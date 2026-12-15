@@ -1,7 +1,7 @@
 // The answer of GET/PUT /dm/conversations/:id/scheduling, as the scheduler, the thread banner and the call page read
 // it. One query key, ['meetingScheduling', conversationId], with the dm-conversation entity tag.
 
-import type { InviteEmailState } from '@rsn/shared';
+import type { InviteEmailState, OpenSpan } from '@rsn/shared';
 
 export interface Scheduling {
   conversationId: string;
@@ -28,6 +28,9 @@ export interface Scheduling {
   mineOpen?: string[];
   theirsOpen?: string[];
   busy?: string[];
+  /** The open time behind those (15 Dec 2026): a meeting booked on an open time alone stays inside one of these. */
+  mineOpenSpans?: OpenSpan[];
+  theirsOpenSpans?: OpenSpan[];
   /** I have open times saved (else the scheduler says where to set them). */
   hasOpenTimes?: boolean;
 }

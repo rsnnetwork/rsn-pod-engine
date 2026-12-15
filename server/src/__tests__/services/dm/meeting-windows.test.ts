@@ -379,13 +379,15 @@ describe('time slots (UTC instants)', () => {
     return d.toISOString().replace('.000Z', 'Z');
   };
 
-  it('accepts a 30-minute-aligned slot from now up to the horizon', () => {
+  it('accepts a time on any five minutes from now up to the horizon', () => {
     expect(isValidWindowKey(slotAt(1, 13, 30), NOW)).toBe(true);
     expect(isValidWindowKey(slotAt(1, 9, 0), NOW)).toBe(true);
+    expect(isValidWindowKey(slotAt(1, 18, 15), NOW)).toBe(true);
+    expect(isValidWindowKey(slotAt(1, 18, 20), NOW)).toBe(true);
     expect(isValidWindowKey(slotAt(HORIZON_DAYS, 9, 0), NOW)).toBe(true);
   });
-  it('rejects off-grid minutes, the past beyond one slot of grace, and beyond the horizon', () => {
-    expect(isValidWindowKey(slotAt(1, 13, 15), NOW)).toBe(false);
+  it('rejects minutes off the five, the past beyond one slot of grace, and beyond the horizon', () => {
+    expect(isValidWindowKey(slotAt(1, 13, 17), NOW)).toBe(false);
     expect(isValidWindowKey(slotAt(-1, 13, 30), NOW)).toBe(false);
     expect(isValidWindowKey(slotAt(HORIZON_DAYS + 2, 9, 0), NOW)).toBe(false);
     expect(isValidWindowKey('2026-07-20T13:30:00', NOW)).toBe(false); // no Z

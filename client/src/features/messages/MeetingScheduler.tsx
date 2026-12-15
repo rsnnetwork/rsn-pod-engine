@@ -1,20 +1,19 @@
 // ─── Meeting Scheduler ───────────────────────────────────────────────────────
 //
 // Lives inside a 1:1 conversation (REASON v1 Phase 2, 19 Jul 2026). Each side
-// taps the 30-minute times that suit them on their own clock; a time is stored
+// taps or types the times that suit them on their own clock; a time is stored
 // as a UTC instant, so two zones meet on the same moment. Times both saved turn
 // green, and either side confirms one: the meeting (time, length, audio or
 // video) lands in the thread and the partner is told.
 //
 // This file draws the panel. What it shows is useSchedulerData (the server's
 // answer and the days on offer), what the member has not sent is
-// useSchedulerDraft, and what each action does is useSchedulerActions; the
-// scheduling rules themselves are in scheduler-flow.ts.
+// useSchedulerDraft, each action is useSchedulerActions; the rules: scheduler-flow.ts.
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
-import { cellLabels, dayKeyOf, isMeetingOver, partnerTime, viewerZone, zoneLine, zoneName, type PartnerClock } from './scheduler-flow';
+import { cellLabels, dayKeyOf, dayTimes, hasStarted, isMeetingOver, partnerTime, viewerZone, zoneLine, zoneName, type PartnerClock } from './scheduler-flow';
 import SchedulerConfirmCard from './SchedulerConfirmCard';
 import SchedulerDayStrip from './SchedulerDayStrip';
 import SchedulerLoadState from './SchedulerLoadState';
@@ -63,13 +62,14 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
   const confirmCardRef = useRef<HTMLDivElement>(null);
 
   const model = useSchedulerData(conversationId, zone, selectedDay);
-  const { data, query, now, current, visible, savedMine, theirSet, open, bookedKey, confirmables, standing } = model;
+  const { data, query, now, current, savedMine, theirSet, open, bookedKey, confirmables, standing } = model;
   const revealState = useReveal();
   const { flashKey, reveal } = revealState;
   const draft = useSchedulerDraft({
     conversationId, data, savedMine, dataUpdatedAt: model.dataUpdatedAt, dayKey: current.dayKey, zone, now, reveal,
   });
   const { mine, saved, unsaved, asking, addTypedTime } = draft;
+  const visible = dayTimes(model.visible, [...mine].filter(k => !hasStarted(k, now)), current.dayKey, zone); // a typed time too
   const act = useSchedulerActions({
     conversationId, zone, me, onClose, model, draft, selectDay: setSelectedDay, reveal, panelRef, confirmRequest,
   });
@@ -128,8 +128,8 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
               zoneText={ownZone}
               moving={standing}
               reason={act.cardReason}
-              durationText={draft.durationText}
-              onDuration={draft.setDurationText}
+              durationText={act.cardText} most={act.cardMost}
+              onDuration={act.setCardText}
               kind={draft.meetingKind}
               onKind={draft.setMeetingKind}
               busy={confirming !== null}
