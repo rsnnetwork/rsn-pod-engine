@@ -2,6 +2,10 @@
 // GET    /people/connections        ?limit=30&before=<ISO>  (21 Oct 2026)
 // GET    /people/connections/recent
 // GET    /people/everyone           ?q&cursor&limit  (10 Nov 2026) every member you may meet, A to Z
+// GET    /people/city               (16 Dec 2026) the city I am listed in, if any, and what to start the field with
+// PUT    /people/city               { city: "London, UK" } list me there, to the others listed there
+// DELETE /people/city               take me off the list
+// GET    /people/city/members       ?cursor&limit the members listed in my own city (nobody while I am not)
 // GET    /people/me/card            (21 Oct 2026) your own public card, exactly what others see
 // GET    /people/me/preview         (Shirley pilot S6) your own Human Profile as a member with no connection to you sees it
 // GET    /people/me/communities     (Shirley pilot S3) ?limit&offset your own communities as that member sees them
@@ -27,6 +31,8 @@ import * as outcomes from '../services/people/meeting-outcome.service';
 import * as brief from '../services/people/person-brief.service';
 import * as connections from '../services/people/connections.service';
 import * as everyone from '../services/people/everyone.service';
+import * as city from '../services/people/city.service';
+import { CITY_MAX } from '../services/people/city-key';
 import * as communities from '../services/people/communities.service';
 import { announceFeedbackToAdmins } from '../services/meetings/meeting-feedback.service';
 
@@ -85,6 +91,34 @@ router.get(
   },
 );
 
+// Your city. No route takes a city to list: the members shown are always those of the asker's own city.
+const cityBody = z.object({ city: z.string().trim().min(1, 'Write your city and country, for example London, UK.').max(CITY_MAX).refine((c) => !c.includes('\u0000'), 'A city cannot hold that character.') }).strict();
+
+router.get('/city', authenticate, peopleReadLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ success: true, data: await city.getMyCity(req.user!.userId) } as ApiResponse);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/city', authenticate, peopleWriteLimiter, validate(cityBody), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await city.saveMyCity(req.user!.userId, (req.body as z.infer<typeof cityBody>).city);
+    res.json({ success: true, data } as ApiResponse);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/city', authenticate, peopleWriteLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ success: true, data: await city.leaveMyCity(req.user!.userId) } as ApiResponse);
+  } catch (err) {
+    next(err);
+  }
+});
+
 const everyoneQuery = z.object({
   q: everyone.searchWord.optional(),
   cursor: z.string().min(1).max(600).refine((c) => !c.includes('\u0000')).optional(),
@@ -92,6 +126,21 @@ const everyoneQuery = z.object({
     .transform((n) => Math.min(n ?? everyone.EVERYONE_PAGE, everyone.EVERYONE_PAGE_MAX)),
 });
 type EveryoneQuery = z.infer<typeof everyoneQuery>;
+
+router.get(
+  '/city/members',
+  authenticate,
+  peopleReadLimiter,
+  validate(everyoneQuery.omit({ q: true }), 'query'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { cursor, limit } = req.query as unknown as EveryoneQuery;
+      res.json({ success: true, data: await city.listMyCity(req.user!.userId, { cursor, limit }) } as ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 router.get(
   '/everyone',

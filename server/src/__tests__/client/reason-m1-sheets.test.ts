@@ -18,8 +18,9 @@ describe('REASON sheets: the props the two pages mount them with', () => {
   it('are unchanged: { person: { userId, displayName } | null, onClose }, default export', () => {
     for (const sheet of SHEETS) {
       const src = flat(sheet);
-      expect(src).toContain('interface Props { person: { userId: string; displayName: string } | null; onClose: () => void }');
-      expect(src).toContain(`export default function ${sheet}({ person, onClose }: Props)`);
+      expect(src).toMatch(/interface Props \{ person: \{ userId: string; displayName: string \} \| null; onClose: \(\) => void;? /);
+      // Only the Meet sheet takes one thing more, and it is optional: the city both are in (Your city, 16 Dec 2026).
+      expect(src).toContain(`export default function ${sheet}({ person, onClose${sheet === 'MeetSheet' ? ', city' : ''} }: Props)`);
     }
   });
 });
@@ -43,8 +44,8 @@ describe('REASON sheets: typing survives the parent re-rendering', () => {
     // Since 21 Nov 2026 the fields hold only the member's edits: putting them back to null shows the member's saved
     // message made out to this person (or REASON's own) and their saved format again.
     expect(flat('MeetSheet')).toContain('if (person) { setNoteDraft(null); setFormatDraft(null); setError(null); }');
-    expect(flat('MeetSheet')).toContain('const note = noteDraft ?? startingMeetNote(saved?.note, person?.displayName);');
-    expect(flat('MeetSheet')).toContain('const format = formatDraft ?? saved?.format ?? DEFAULT_FORMAT;');
+    expect(flat('MeetSheet')).toContain('const note = noteDraft ?? startingMeetNote(saved?.note, person?.displayName, city);');
+    expect(flat('MeetSheet')).toContain("const format = formatDraft ?? (city ? 'coffee' : saved?.format) ?? DEFAULT_FORMAT;");
     expect(flat('OutcomeSheet')).toContain('if (personId) { setWorth(null); setPicked([]); setError(null); }');
   });
 

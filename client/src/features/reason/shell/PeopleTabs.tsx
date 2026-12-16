@@ -1,7 +1,7 @@
 // The member's own connections come first (client feedback, 19 Oct: "On the People page, show the user's own
 // connections first"). Until People is rebuilt (next milestone), the existing people pages follow under
 // the same row of tabs, so none of them is lost from the new navigation. On a phone the row scrolls sideways
-// (the current tab is brought into view); from 721px the six tabs wrap instead, so a tablet shows them all.
+// (the current tab is brought into view); from 721px the seven tabs wrap instead, so a tablet shows them all.
 import { useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,7 @@ export const PEOPLE_TABS = [
   { to: '/connections', label: 'Your connections' },
   { to: '/search', label: 'Find people' },
   { to: '/people/everyone', label: 'Everyone' },
+  { to: '/people/city', label: 'Your city' },
   { to: '/agents', label: 'Your searches' },
   { to: '/matches', label: 'Everyone who fits' },
   { to: '/encounters', label: 'People you have met' },

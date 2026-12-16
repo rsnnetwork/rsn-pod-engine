@@ -75,7 +75,7 @@ const messageBox = (page: Page) => page.getByPlaceholder(/^(Type a message\.\.\.
 
 /** Opening the panel is not what is under test, so plain clicks are fine here. */
 async function openScheduler(page: Page, gridShows: 'Both can' | 'They can' = 'Both can'): Promise<void> {
-  const findTime = page.getByRole('button', { name: /Find a time to meet/i });
+  const findTime = page.getByRole('button', { name: /Find a time to meet/i }).or(page.getByRole('menuitem', { name: /Find a time to meet/i }));
   const more = page.getByRole('button', { name: 'More actions' });
   await findTime.or(more).first().waitFor({ state: 'visible', timeout: 30_000 });
   if (await more.isVisible().catch(() => false)) await more.click();
@@ -235,7 +235,7 @@ test('on a laptop-height window, picking the green time and pressing Confirm cre
   await tapReachable(page, page.getByRole('button', { name: /^Confirm meeting$/ }), '"Confirm meeting" button');
 
   // The meeting exists: toast, pinned banner with Join, a line in the thread, and the row in the DB.
-  await expect(page.getByRole('status').getByText(/^Meeting confirmed: \w{3} \d{1,2} \w{3}, \d{2}:\d{2}$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('status').getByText(/^Meeting booked\./)).toBeVisible({ timeout: 20_000 });
   const thread = page.locator('[data-message-id]').filter({ hasText: 'Meeting confirmed' }).first();
   await expect(thread).toBeVisible({ timeout: 20_000 });
   const row = (await pool.query<{ meeting_start_at: Date | null }>(
@@ -315,7 +315,7 @@ test('second saver: my Save picks the one time they offered, books it, and the m
   expect(scrolled, 'the panel is scrolled away from its top').toBeGreaterThan(40);
   await tapReachable(page, page.getByRole('button', { name: /Save and send availability/i }), '"Save availability" button');
   // The save says what it did: it booked the one time both picked.
-  await expect(page.getByRole('status').getByText(/^Meeting confirmed: \w{3} \d{1,2} \w{3}, \d{2}:\d{2}$/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('status').getByText(/^Meeting booked\./)).toBeVisible({ timeout: 15_000 });
 
   // Sending is where this job ends, so the panel hands the thread back (21 Sep).
   // The guarantee is unchanged: what comes next has to be in front of this

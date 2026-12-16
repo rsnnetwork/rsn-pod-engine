@@ -358,12 +358,12 @@ describe('REASON api: a member id is data, never part of the path', () => {
 
   it('still exports every name the pages import', () => {
     expect(loadApi().exported).toEqual([
-      'blockMember', 'errorMessage', 'fetchBlockStatus', 'fetchBrief', 'fetchCommunities', 'fetchConnections', 'fetchEveryone', 'fetchForYou', 'fetchMyCard',
+      'blockMember', 'errorMessage', 'fetchBlockStatus', 'fetchBrief', 'fetchCityMembers', 'fetchCommunities', 'fetchConnections', 'fetchEveryone', 'fetchForYou', 'fetchMyCard', 'fetchMyCity',
       // Shirley pilot S6: the preview, and the public link.
       // Shirley pilot S3: a profile's Communities, and your own in the preview.
-      'fetchMyCommunities', 'fetchMyPreview', 'fetchPictureSource', 'fetchPublicLink', 'fetchPublicProfile', 'fetchRecentConnections', 'makePublicLinkRequest',
+      'fetchMyCommunities', 'fetchMyPreview', 'fetchPictureSource', 'fetchPublicLink', 'fetchPublicProfile', 'fetchRecentConnections', 'leaveMyCity', 'makePublicLinkRequest',
       'personName', 'reasonKeys', 'recordOutcomeRequest', 'regeneratePublicLinkRequest', 'removeBannerRequest', 'revokePublicLinkRequest',
-      'savePictureRequest', 'sendMeetRequest', 'setAlreadyMet', 'setPersonResponse', 'stateFromPoke', 'unblockMember',
+      'saveMyCity', 'savePictureRequest', 'sendMeetRequest', 'setAlreadyMet', 'setPersonResponse', 'stateFromPoke', 'unblockMember',
     ]);
   });
 });

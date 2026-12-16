@@ -12,8 +12,10 @@ export function firstNameOf(displayName: string | null | undefined): string | nu
   return name.split(/\s+/)[0];
 }
 
-export function defaultMeetNote(displayName: string | null | undefined): string {
+/** `city` when the request starts on "Your city" (16 Dec 2026): both are there, so the note asks for a coffee, not a call. */
+export function defaultMeetNote(displayName: string | null | undefined, city?: string): string {
   const first = firstNameOf(displayName);
+  if (city) return `${first ? `Hi ${first}` : 'Hi'}, I am in ${city} too. Would you be up for a coffee to compare notes?`;
   return `${first ? `Hi ${first}` : 'Hi'}, I think we have a good reason to talk. Would you be up for a short call to compare notes?`;
 }
 
@@ -43,7 +45,7 @@ export function fillFirstName(note: string, displayName: string | null | undefin
 }
 
 /** What the Meet sheet opens on: the member's saved note made out to this person, or REASON's own when none is saved. */
-export function startingMeetNote(saved: string | null | undefined, displayName: string | null | undefined): string {
+export function startingMeetNote(saved: string | null | undefined, displayName: string | null | undefined, city?: string): string {
   const own = (saved ?? '').trim();
-  return own ? fillFirstName(own, displayName) : defaultMeetNote(displayName);
+  return own ? fillFirstName(own, displayName) : defaultMeetNote(displayName, city);
 }

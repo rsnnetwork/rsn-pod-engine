@@ -193,6 +193,10 @@ const GUEST_CODE = 'GUEST_MEMBERSHIP_REQUIRED';
 // One route under every member-only prefix (review focus 1), and the member-only routes beside the guest's own ones.
 const MEMBER_ONLY: Array<[Verb, string]> = [
   ['get', '/api/people/everyone'],
+  ['get', '/api/people/city'],
+  ['put', '/api/people/city'],
+  ['delete', '/api/people/city'],
+  ['get', '/api/people/city/members'],
   ['get', '/api/people/connections'],
   ['get', '/api/people/me/card'],
   ['get', '/api/dm/conversations'],

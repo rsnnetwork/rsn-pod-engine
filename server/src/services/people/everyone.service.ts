@@ -10,6 +10,9 @@
 // when two members share a name. Each row says where a meeting request between the two stands (live requests only:
 // pending or accepted, so a declined or cancelled one reads as no request) and how the two are related, derived
 // from the same signals as Your connections (CONNECTION_SIGNALS_SQL).
+//
+// "Your city" (16 Dec 2026, city.service.ts) is the same list narrowed to the members who chose to be listed in one
+// city, so who may be shown and what of them is decided in one place.
 
 import { z } from 'zod';
 import { query } from '../../db';
@@ -25,7 +28,13 @@ export const EVERYONE_SEARCH_MAX = 100;
 
 export type EveryoneRow = EveryoneMember;
 
-export interface EveryoneOptions { q?: string; cursor?: string | null; limit?: number }
+export interface EveryoneOptions {
+  q?: string;
+  cursor?: string | null;
+  limit?: number;
+  /** Only members listed in this city (member_cities). Always the viewer's own city, never one from a request. */
+  cityKey?: string;
+}
 
 interface Row {
   id: string;
@@ -78,7 +87,7 @@ export function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-// $1 viewer, $2 pattern or null, $3 cursor name or null, $4 cursor id or null, $5 how many.
+// $1 viewer, $2 pattern or null, $3 cursor name or null, $4 cursor id or null, $5 how many, $6 city key or null.
 const EVERYONE_SQL = `
   WITH ${CONNECTION_SIGNALS_SQL}
   SELECT u.id, u.display_name, u.first_name, u.last_name, u.avatar_url,
@@ -117,6 +126,8 @@ const EVERYONE_SQL = `
           OR u.company ILIKE $2::text
           OR u.job_title ILIKE $2::text
           OR array_to_string(u.professional_role, ' ') ILIKE $2::text)
+     AND ($6::text IS NULL
+          OR EXISTS (SELECT 1 FROM member_cities mc WHERE mc.user_id = u.id AND mc.city_key = $6::text))
      AND ($3::text IS NULL
           OR (lower(COALESCE(u.display_name, '')), u.id) > ($3::text, $4::uuid))
    ORDER BY lower(COALESCE(u.display_name, '')), u.id
@@ -163,7 +174,7 @@ export async function listEveryone(viewerId: string, opts: EveryoneOptions = {})
   if (word && !noNul(word)) throw new ValidationError('Search words cannot hold that character.');
   const cursor = opts.cursor ? decodeCursor(opts.cursor) : null;
   const r = await query<Row>(EVERYONE_SQL, [
-    viewerId, word ? likePattern(word) : null, cursor?.n ?? null, cursor?.id ?? null, limit + 1,
+    viewerId, word ? likePattern(word) : null, cursor?.n ?? null, cursor?.id ?? null, limit + 1, opts.cityKey ?? null,
   ]);
   const page = r.rows.slice(0, limit);
   const last = page[page.length - 1];

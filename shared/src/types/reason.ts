@@ -217,6 +217,26 @@ export interface EveryonePage {
   nextCursor: string | null;
 }
 
+/** "Your city" (16 Dec 2026): the city a member chose to be listed in, to the others who chose the same one. */
+export interface MemberCity {
+  /** One key however the city was written; also the realtime tag `city:<key>`. */
+  key: string;
+  /** "London" */
+  name: string;
+  /** "London, United Kingdom" */
+  label: string;
+}
+
+/** GET /people/city: the member's own answer. The list itself is GET /people/city/members. */
+export interface MyCity {
+  /** Null until the member switches it on. */
+  city: MemberCity | null;
+  /** What to start the field with: their profile's location, when it names a city. */
+  suggestion: string | null;
+  /** True when "Show me in search and suggestions" is off: they are not listed, and see no list. */
+  hidden: boolean;
+}
+
 export interface ConnectionList {
   items: PersonConnection[];
   /** Ask again with ?before= this for the next people; null when there are no more. */

@@ -29,6 +29,10 @@ export const E = {
   userSessions: (userId: string) => `user:${userId}:sessions`,
   userBlocks: (userId: string) => `user:${userId}:blocks`,
   userDms: (userId: string) => `user:${userId}:dms`,
+  /** The city a member is listed in on People, Your city (16 Dec 2026): their own screens only. */
+  userCity: (userId: string) => `user:${userId}:city`,
+  /** Everyone listed in one city: someone joined it, left it or moved. */
+  city: (cityKey: string) => `city:${cityKey}`,
   userNotifications: (userId: string) => `user:${userId}:notifications`,
   /** The entities (companies, funds…) a member is linked to. */
   userEntities: (userId: string) => `user:${userId}:entities`,

@@ -52,6 +52,7 @@ import AgentsPage from '@/features/agents/AgentsPage';
 import SearchPage from '@/features/search/SearchPage';
 import ConnectionsPage from '@/features/reason/people/ConnectionsPage';
 import EveryonePage from '@/features/reason/people/EveryonePage';
+import CityPage from '@/features/reason/people/city/CityPage';
 import AgentDetailPage from '@/features/agents/AgentDetailPage';
 import CirclesPage from '@/features/circles/CirclesPage';
 import CircleDetailPage from '@/features/circles/CircleDetailPage';
@@ -294,6 +295,7 @@ export default function App() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/connections" element={<ConnectionsPage />} />
         <Route path="/people/everyone" element={<EveryonePage />} />
+        <Route path="/people/city" element={<CityPage />} />
         <Route path="/agents/:id" element={<AgentDetailPage />} />
         <Route path="/circles" element={<CirclesPage />} />
         <Route path="/circles/:circleId" element={<CircleDetailPage />} />

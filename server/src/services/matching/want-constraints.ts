@@ -731,6 +731,26 @@ function placesNamedIn(location: string): NamedPlaces {
   return named;
 }
 
+/** A location's countries, states and towns by canonical name, and the text that named none of them (see city-key.ts). */
+export interface LocationReading { countries: string[]; states: string[]; towns: string[]; left: string[] }
+
+/**
+ * What a location says, for a reader that needs the town itself ("Your city"), read exactly as a want's place is
+ * matched against it. `left` is what the tables did not know, folded, in the order written: "Nantwich, UK" leaves
+ * "nantwich".
+ */
+export function readLocation(location: string): LocationReading {
+  const named = placesNamedIn(location);
+  const level = (canon: string) => PLACE_BY_CANON.get(canon)?.level;
+  return {
+    countries: [...named.countries],
+    states: [...named.places].filter((p) => level(p) === 'state'),
+    towns: [...named.places].filter((p) => level(p) === 'city'),
+    left: scan(location.split(/[,;/()|]+/).map(fold).join(','), PROFILE_SCAN).rest
+      .split(new RegExp(`[,${READ}]+`)).map((s) => s.trim()).filter(Boolean),
+  };
+}
+
 /**
  * The countries (by canonical name) that a location names: "Prague, Czech Republic" →
  * czechia, "Istanbul, Türkiye" → turkey, "Port Moresby, Papua New Guinea" → papua new

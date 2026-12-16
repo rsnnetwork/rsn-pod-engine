@@ -2,7 +2,7 @@
 // Everything the REASON pages read and write. Pages import all of it from here.
 import api from '@/lib/api';
 import type {
-  ConnectionList, EveryonePage, MatchStrength, MeetingFormat, OutcomeKey, PersonBrief, PersonResponse, PictureCrop, PictureKind,
+  ConnectionList, EveryonePage, MatchStrength, MeetingFormat, MyCity, OutcomeKey, PersonBrief, PersonResponse, PictureCrop, PictureKind,
   PictureSource, ProfileCommunities, PublicMember, PublicProfileCard, PublicProfileLinkState, RecentConnection, WorthContinuing,
 } from '@rsn/shared';
 import type { PokeStatus } from './person';
@@ -73,6 +73,10 @@ export const reasonKeys = {
   blockStatus: (userId: string) => ['reason', 'block-status', userId] as const,
   connections: ['reason', 'connections'] as const,
   everyone: (q: string) => ['reason', 'everyone', q] as const,
+  // "Your city": the member's own answer and the list share the first two parts, so both are read again together.
+  city: ['reason', 'city'] as const,
+  myCity: ['reason', 'city', 'mine'] as const,
+  cityMembers: (key: string) => ['reason', 'city', 'members', key] as const,
 };
 
 // A member id is one encoded segment of an address. A route parameter arrives decoded, so a crafted
@@ -109,6 +113,12 @@ export const fetchPublicProfile = (token: string) =>
 export const fetchConnections = (before: string | null) =>
   api.get('/people/connections', { params: before ? { before } : {} }).then((r) => r.data.data as ConnectionList);
 
+// Your city (16 Dec 2026). No call names a city to list: the server always answers with the member's own.
+export const fetchMyCity = () => api.get('/people/city').then((r) => r.data.data as MyCity);
+export const saveMyCity = (city: string) => api.put('/people/city', { city }).then((r) => r.data.data as MyCity);
+export const leaveMyCity = () => api.delete('/people/city').then((r) => r.data.data as MyCity);
+export const fetchCityMembers = (cursor: string | null) =>
+  api.get('/people/city/members', { params: cursor ? { cursor } : {} }).then((r) => r.data.data as EveryonePage);
 // One page of Everyone, A to Z; `cursor` is the page already shown's nextCursor (none for the first page).
 export const fetchEveryone = (q: string, cursor: string | null) =>
   api.get('/people/everyone', { params: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }).then((r) => r.data.data as EveryonePage);

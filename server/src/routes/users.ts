@@ -16,6 +16,7 @@ import * as blockService from '../services/block/block.service';
 import { endCallsOnBlock } from '../services/dm/meeting-call.service';
 import logger from '../config/logger';
 import { listUserEntities } from '../services/entity/entity.service';
+import { cityVisibilityChanged } from '../services/people/city.service';
 import { getAvatarBlob } from '../services/onboarding/avatar.service';
 import { entityReadLimiter } from '../middleware/rateLimit';
 import {
@@ -226,6 +227,8 @@ router.put(
       // Shirley pilot S3: either switch changes what their profile's Communities section lists, for the people who share
       // a space with them.
       if ('showCommunities' in req.body || 'profileVisible' in req.body) void fanoutCommunitiesOf(req.user!.userId);
+      // "Your city" lists only members shown in search: the others there gain or lose them at once (16 Dec 2026).
+      if ('profileVisible' in req.body) void cityVisibilityChanged(req.user!.userId);
       // Where they are based and their time zone are on the admin inspector's
       // onboarding card, and their name on the admin user list.
       fanoutAdminEntities('users').catch(() => {});

@@ -14,11 +14,16 @@ const DEFAULT_FORMAT: MeetingFormat = 'video_20';
 const CANCEL = 'min-h-[44px] rounded-[11px] border border-reason-line px-4 text-[14px] font-bold';
 const SEND = 'min-h-[44px] rounded-[11px] bg-reason-red px-4 text-[14px] font-bold text-white enabled:hover:bg-reason-red-hover disabled:opacity-60';
 
-interface Props { person: { userId: string; displayName: string } | null; onClose: () => void }
+interface Props {
+  person: { userId: string; displayName: string } | null;
+  onClose: () => void;
+  /** The city both are listed in, on "Your city": the request starts as an in person coffee there. They can still change it. */
+  city?: string;
+}
 // A request carries everything it needs, so it can finish after the parent has closed the sheet.
 interface MeetRequest { userId: string; displayName: string; note: string; format: MeetingFormat }
 
-export default function MeetSheet({ person, onClose }: Props) {
+export default function MeetSheet({ person, onClose, city }: Props) {
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const personId = person?.userId ?? null;
@@ -33,8 +38,8 @@ export default function MeetSheet({ person, onClose }: Props) {
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [formatDraft, setFormatDraft] = useState<MeetingFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const note = noteDraft ?? startingMeetNote(saved?.note, person?.displayName);
-  const format = formatDraft ?? saved?.format ?? DEFAULT_FORMAT;
+  const note = noteDraft ?? startingMeetNote(saved?.note, person?.displayName, city);
+  const format = formatDraft ?? (city ? 'coffee' : saved?.format) ?? DEFAULT_FORMAT;
 
   // A fresh form each time the sheet opens for someone. It follows the person's id and not the `person`
   // object: the Human Profile hands over a new object on every render, and every refetch there would
