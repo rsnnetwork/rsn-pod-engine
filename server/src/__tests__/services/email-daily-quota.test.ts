@@ -20,6 +20,7 @@ jest.mock('../../config', () => ({
     emailFrom: 'noreply@rsn.network',
     clientUrl: 'https://app.rsn.network',
     magicLinkExpiryMinutes: 15,
+    newsEmailDailyCeiling: 70,
   },
 }));
 jest.mock('../../config/logger', () => ({
@@ -78,5 +79,49 @@ describe('a passing rate limit', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+// 16 Dec 2026: the free plan takes 100 emails a day. The emails nobody is waiting for stop at the ceiling, so a sign-in
+// link is not refused because a digest used the day up.
+describe('room for the emails nobody is waiting for', () => {
+  const send = () => emailService.sendInviteEmail('claus@getjacksapp.com', anInvite);
+  const took = (count?: string) => mockSend.mockResolvedValue({
+    data: { id: 'em_1' }, error: null, headers: count === undefined ? {} : { 'x-resend-daily-quota': count },
+  });
+
+  it('there is room until the provider has said how many went today', () => {
+    expect(emailService.roomForNewsEmails()).toBe(true);
+  });
+
+  it('below the ceiling there is room, at it there is none, and an email someone waits for still goes', async () => {
+    took('69');
+    await send();
+    expect(emailService.roomForNewsEmails()).toBe(true);
+    took('70');
+    await send();
+    expect(emailService.roomForNewsEmails()).toBe(false);
+    await expect(send()).resolves.toEqual({ sent: true });
+  });
+
+  it('there is room again when the provider\'s day turns over, at midnight UTC', async () => {
+    took('99');
+    await send();
+    expect(emailService.roomForNewsEmails(Date.now())).toBe(false);
+    expect(emailService.roomForNewsEmails(Date.now() + 86_400_000)).toBe(true);
+  });
+
+  it('a paid plan sends no daily count: nothing is held back', async () => {
+    took('99');
+    await send();
+    took(undefined);
+    await send();
+    expect(emailService.roomForNewsEmails()).toBe(true);
+  });
+
+  it('a day the provider has refused an email for has no room left', async () => {
+    mockSend.mockResolvedValue({ data: null, error: DAILY, headers: null });
+    await send();
+    expect(emailService.roomForNewsEmails()).toBe(false);
   });
 });

@@ -3,12 +3,15 @@
 // the email goes now, later the same day, or not today, and what it says.
 
 import {
-  SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, pickSuggestion, suggestionEmailData, type SuggestionCandidate,
+  SUGGESTED_PER_WEEK, SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, emailReason, pickSuggestion, suggestionEmailData, type SuggestionCandidate,
 } from '../../../services/notification-email/person-suggestion.rules';
 
+import { scoreWants } from '../../../services/matching/platform-match.service';
+
+const FOUNDER = `You're looking to meet founders — Stefan is a Founder, and their profile mentions between, genuinely and difference`;
 const strong = (userId: string, over: Partial<SuggestionCandidate> = {}): SuggestionCandidate => ({
   userId, displayName: `Name ${userId}`, avatarUrl: null, professionalRole: 'Author', company: null,
-  theyCanBring: null, saved: false, strength: 'strong', reason: 'You are both authors', pokeStatus: null, ...over,
+  theyCanBring: null, saved: false, strength: 'strong', reason: FOUNDER, pokeStatus: null, ...over,
 });
 
 describe('which person is emailed', () => {
@@ -35,6 +38,40 @@ describe('which person is emailed', () => {
   it('nobody left is nobody, not a weaker pick', () => {
     expect(pickSuggestion([], new Set())).toBeNull();
     expect(pickSuggestion([strong('emailed')], new Set(['emailed']))).toBeNull();
+  });
+});
+
+describe('the reason it gives (16 Dec 2026)', () => {
+  it('keeps the fact (the kind of person asked for, and that they are one) and drops the list of shared words', () => {
+    expect(emailReason(FOUNDER)).toBe("You're looking to meet founders, and Stefan is a Founder.");
+    expect(emailReason("You're looking to meet executives — kelseyfons is a COO")).toBe("You're looking to meet executives, and kelseyfons is a COO.");
+    expect(emailReason("You're looking to meet founders — Raquel  is a Founder & CEO, and their profile mentions ventures")).toBe("You're looking to meet founders, and Raquel is a Founder & CEO.");
+  });
+
+  it('keeps the place the member asked for, and not the note about years', () => {
+    expect(emailReason("You're looking to meet founders — Graeme Miller is a Founder, and their profile mentions full (in United Kingdom; they don't state their years of experience)"))
+      .toBe("You're looking to meet founders in United Kingdom, and Graeme Miller is a Founder.");
+    expect(emailReason("You're looking to meet founders — Ana is a Founder (they don't state their years of experience)"))
+      .toBe("You're looking to meet founders, and Ana is a Founder.");
+  });
+
+  it('shared words alone are no reason: the match is passed over for the next one', () => {
+    const words = "What you're looking for matches their profile: expand, founders, investors";
+    expect(emailReason(words)).toBeNull();
+    expect(emailReason("Their profile matches what you're looking for")).toBeNull();
+    expect(emailReason("You're looking to meet founders — Ana fits")).toBeNull();
+    expect(pickSuggestion([strong('words', { reason: words }), strong('b')], new Set())?.userId).toBe('b');
+    expect(pickSuggestion([strong('words', { reason: words })], new Set())).toBeNull();
+  });
+
+  it('reads the line For You really writes', () => {
+    const { reason } = scoreWants(['founders'], { displayName: 'Ana Horta', professionalRole: ['Founder'], jobTitle: 'Founder' } as never);
+    expect(reason).toMatch(/^You're looking to meet /);
+    expect(emailReason(reason)).toMatch(/^You're looking to meet founders.*, and Ana Horta is an? .*[Ff]ounder\.$/);
+  });
+
+  it('one person is named to a few members a week, not to everybody', () => {
+    expect(SUGGESTED_PER_WEEK).toBe(3);
   });
 });
 
@@ -69,7 +106,7 @@ describe('what it says', () => {
       personName: 'Stefan Avivson',
       personFirstName: 'Stefan',
       roleLine: 'Author · Mister Raw',
-      reason: 'You are both authors',
+      reason: "You're looking to meet founders, and Stefan is a Founder.",
       theyCanBring: 'Book publishing',
       avatarUrl: null,
       profileUrl: 'https://app.rsn.network/people/u1?from=For%20You',

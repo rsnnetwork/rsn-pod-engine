@@ -4,7 +4,8 @@
 // morning from 08:00 on their own clock, only what is still unread, grouped (who wants to meet you, who accepted, the
 // messages, the invites), each with its button. Admin switch: email_config 'daily_digest' (migration 160, on).
 //
-// The weekly email: Monday from 08:00 on the member's own clock. Their account (requests waiting for THEIR answer,
+// The weekly email: Monday from 08:00 on the member's own clock, or Tuesday or Wednesday for a member Monday had no room
+// for (email.service.ts, roomForNewsEmails: the provider's free plan takes 100 emails a day). Their account (requests waiting for THEIR answer,
 // named; their own requests still unanswered, counted, with a word of encouragement; new connections; unread
 // messages), what is happening (events they may see, new members, new circles) and ideas (up to three people from
 // getPlatformMatches with "Meet them", and one or two next steps). A week with nothing to say is not emailed. Admin
@@ -38,6 +39,8 @@ export const DIGEST_INTERVAL_MS = 10 * 60_000;
 /** The hour, on the member's own clock, from which the morning emails go. */
 export const DIGEST_HOUR = 8;
 const DIGEST_MEMBERS_PER_RUN = 50;
+/** The weekly email's last day, for the members Monday had no room for: Wednesday. */
+const WEEKLY_LAST_ISODOW = 3;
 const DAILY_EMAIL_TYPE = 'daily_digest';
 const WEEKLY_EMAIL_TYPE = 'weekly_digest';
 /** How long the weekly email's one-click unsubscribe link keeps working. */
@@ -322,7 +325,10 @@ export function unsubscribeUrlFor(userId: string): string {
   return `${config.apiBaseUrl}/api/email/unsubscribe/weekly?token=${encodeURIComponent(mintUnsubscribeToken(userId))}`;
 }
 
-/** Members whose own clock says Monday, DIGEST_HOUR or later, with the weekly email on, not yet sent it today. */
+/**
+ * Members whose own clock says Monday to Wednesday, DIGEST_HOUR or later, with the weekly email on, not yet sent it this
+ * week. Someone who joined after that Monday waits for the next one.
+ */
 async function weeklyCandidates(now: Date): Promise<Array<{ user_id: string; local_day: string; email: string }>> {
   const zone = memberZoneSql('u');
   return (await query<{ user_id: string; local_day: string; email: string }>(
@@ -332,11 +338,12 @@ async function weeklyCandidates(now: Date): Promise<Array<{ user_id: string; loc
        CROSS JOIN LATERAL (SELECT ${zone} AS zone) z
       WHERE u.status = 'active' AND u.account_kind = 'member' AND u.notify_email = TRUE AND u.email IS NOT NULL
         AND (u.notification_prefs->>'weekly_digest') IS DISTINCT FROM 'false'
-        AND EXTRACT(ISODOW FROM ($1::timestamptz AT TIME ZONE z.zone)) = 1
+        AND EXTRACT(ISODOW FROM ($1::timestamptz AT TIME ZONE z.zone)) BETWEEN 1 AND ${WEEKLY_LAST_ISODOW}
         AND EXTRACT(HOUR FROM ($1::timestamptz AT TIME ZONE z.zone)) >= ${DIGEST_HOUR}
+        AND (u.created_at AT TIME ZONE z.zone) < date_trunc('week', $1::timestamptz AT TIME ZONE z.zone) + INTERVAL '1 day'
         AND NOT EXISTS (SELECT 1 FROM notification_email_deliveries d
                          WHERE d.user_id = u.id AND d.kind = 'weekly'
-                           AND d.local_day = ($1::timestamptz AT TIME ZONE z.zone)::date)
+                           AND d.local_day >= date_trunc('week', $1::timestamptz AT TIME ZONE z.zone)::date)
       ORDER BY u.id
       LIMIT ${DIGEST_MEMBERS_PER_RUN}`,
     [now],
@@ -373,6 +380,8 @@ export async function processWeeklyDigests(now: Date = new Date()): Promise<numb
   let sent = 0;
   await emailService.asBulkEmail(async () => {
     for (const candidate of await weeklyCandidates(now)) {
+      // Not claimed, so a later run sends it once there is room again.
+      if (!emailService.roomForNewsEmails()) break;
       try {
         // A reserved test address is claimed and skipped, so the run never picks it again this week.
         if (isReservedTestAddress(candidate.email)) {

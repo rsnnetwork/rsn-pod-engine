@@ -19,10 +19,12 @@ const mockConfig = {
 };
 jest.mock('../../../config', () => ({ default: mockConfig, __esModule: true }));
 const mockSend = jest.fn();
+const mockRoom = jest.fn(() => true);
 jest.mock('../../../services/email/email.service', () => ({
   sendPersonSuggestionEmail: (...a: unknown[]) => mockSend(...a),
   isEmailTypeEnabled: async () => true,
   asBulkEmail: (run: () => Promise<unknown>) => run(),
+  roomForNewsEmails: () => mockRoom(),
   __esModule: true,
 }));
 let mockPresence: string | null = 'offline';
@@ -49,7 +51,7 @@ const ana: GateMemberRow = {
 };
 const stefan = {
   userId: 'stefan', displayName: 'Stefan Avivson', avatarUrl: null, professionalRole: 'Author', company: 'Mister Raw',
-  industry: null, theyCanBring: 'Publishing', saved: false, strength: 'strong', reason: 'You are both authors', score: 1,
+  industry: null, theyCanBring: 'Publishing', saved: false, strength: 'strong', reason: "You're looking to meet authors — Stefan is an Author, and their profile mentions between", score: 1,
   pokeStatus: null, pokeSentByOwner: null, profileBadge: null,
 };
 
@@ -62,6 +64,7 @@ let suggestedBefore: unknown[];
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRoom.mockReturnValue(true);
   member = { ...ana };
   switchRows = [{ enabled: true }];
   candidates = [{ user_id: 'ana', email: 'ana@getreason.app', local_day: '2026-12-15' }];
@@ -130,7 +133,7 @@ describe('the run', () => {
     const [to, data] = mockSend.mock.calls[0];
     expect(to).toBe('ana@getreason.app');
     expect(data).toMatchObject({
-      recipientName: 'Ana', personName: 'Stefan Avivson', reason: 'You are both authors',
+      recipientName: 'Ana', personName: 'Stefan Avivson', reason: "You're looking to meet authors, and Stefan is an Author.",
       profileUrl: 'https://app.rsn.network/people/stefan?from=For%20You',
     });
     expect(data.unsubscribeUrl).toMatch(/^https:\/\/api\.rsn\.network\/api\/email\/unsubscribe\/suggestions\?token=/);
@@ -172,6 +175,20 @@ describe('the run', () => {
     claimFree = false;
     expect(await processPersonSuggestions(NOW)).toBe(0);
     expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('stops when the day has no room left for emails nobody is waiting for, and claims nobody else', async () => {
+    candidates = ['ana', 'bo', 'cy'].map((id) => ({ user_id: id, email: `${id}@getreason.app`, local_day: '2026-12-15' }));
+    mockRoom.mockReturnValueOnce(true).mockReturnValue(false);
+    expect(await processPersonSuggestions(NOW)).toBe(1);
+    expect(claims()).toHaveLength(1);
+  });
+
+  it('asks first for whoever has waited longest for one, and leaves out people named to enough members this week', async () => {
+    await processPersonSuggestions(NOW);
+    expect(flat(calls(/^SELECT u\.id AS user_id, u\.email,/)[0][0])).toContain("d.kind = 'suggestion' AND d.status = 'sent') ASC NULLS FIRST, u.id");
+    const s = flat(calls(/^SELECT suggested_user_id FROM person_suggestion_emails/)[0][0]);
+    expect(s).toContain("INTERVAL '7 days' GROUP BY suggested_user_id HAVING COUNT(*) >= 3");
   });
 
   it('a member who switched "People worth meeting" off since is skipped', async () => {

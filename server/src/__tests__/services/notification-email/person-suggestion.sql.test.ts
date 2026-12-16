@@ -40,6 +40,7 @@ jest.mock('../../../services/email/email.service', () => ({
   sendPersonSuggestionEmail: (...a: unknown[]) => mockSend(...a),
   isEmailTypeEnabled: async () => true,
   asBulkEmail: (run: () => Promise<unknown>) => run(),
+  roomForNewsEmails: () => true,
 }));
 jest.mock('../../../services/presence/presence.service', () => ({ __esModule: true, presenceState: async () => 'offline' }));
 let mockMatchesFor: (userId: string) => unknown[] = () => [];
@@ -58,7 +59,7 @@ suite('"You should meet …" on a real Postgres (one rolled-back transaction)', 
   const sql = async (text: string, params: unknown[] = []) => (await mockClient!.query(text, params)).rows;
   const strong = (userId: string) => ({
     userId, displayName: 'Stefan Test', avatarUrl: null, professionalRole: 'Author', company: null, industry: null,
-    theyCanBring: null, saved: false, strength: 'strong', reason: 'You are both authors', score: 1, pokeStatus: null, profileBadge: null,
+    theyCanBring: null, saved: false, strength: 'strong', reason: "You're looking to meet authors — Stefan is an Author, and their profile mentions between", score: 1, pokeStatus: null, profileBadge: null,
   });
 
   beforeAll(async () => {

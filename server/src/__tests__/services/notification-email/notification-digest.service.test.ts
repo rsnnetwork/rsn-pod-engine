@@ -20,11 +20,13 @@ jest.mock('../../../config', () => ({ default: mockConfig, __esModule: true }));
 const mockSendWeekly = jest.fn();
 const mockSendDaily = jest.fn();
 const mockTypeEnabled = jest.fn();
+const mockRoom = jest.fn(() => true);
 jest.mock('../../../services/email/email.service', () => ({
   sendWeeklyDigestEmail: (...a: unknown[]) => mockSendWeekly(...a),
   sendDailyDigestEmail: (...a: unknown[]) => mockSendDaily(...a),
   isEmailTypeEnabled: (...a: unknown[]) => mockTypeEnabled(...a),
   asBulkEmail: (run: () => Promise<unknown>) => run(),
+  roomForNewsEmails: () => mockRoom(),
   __esModule: true,
 }));
 jest.mock('../../../services/presence/presence.service', () => ({ presenceState: async () => 'offline', __esModule: true }));
@@ -149,14 +151,23 @@ describe('the admin switches', () => {
 });
 
 describe('the weekly run', () => {
-  it('asks for Monday from 08:00 on each member\'s own clock, members only, weekly digest not switched off, not sent today', async () => {
+  it('asks for Monday from 08:00 on each member\'s own clock (to Wednesday, for those Monday had no room for), members only, weekly digest not switched off, not sent this week', async () => {
     await processWeeklyDigests(NOW);
     const sql = flat(mockQuery.mock.calls.find(([q]) => /^SELECT u\.id AS user_id, u\.email,/.test(flat(q)))![0]);
     expect(sql).toContain("u.status = 'active' AND u.account_kind = 'member' AND u.notify_email = TRUE");
     expect(sql).toContain("(u.notification_prefs->>'weekly_digest') IS DISTINCT FROM 'false'");
-    expect(sql).toContain("EXTRACT(ISODOW FROM ($1::timestamptz AT TIME ZONE z.zone)) = 1");
+    expect(sql).toContain("EXTRACT(ISODOW FROM ($1::timestamptz AT TIME ZONE z.zone)) BETWEEN 1 AND 3");
+    expect(sql).toContain("d.local_day >= date_trunc('week', $1::timestamptz AT TIME ZONE z.zone)::date");
+    expect(sql).toContain("(u.created_at AT TIME ZONE z.zone) < date_trunc('week', $1::timestamptz AT TIME ZONE z.zone) + INTERVAL '1 day'");
     expect(sql).toContain("EXTRACT(HOUR FROM ($1::timestamptz AT TIME ZONE z.zone)) >= 8");
     expect(sql).toContain('pg_timezone_names');
+  });
+
+  it('stops when the day has no room left, without claiming: a later run sends it', async () => {
+    mockRoom.mockReturnValue(false);
+    expect(await processWeeklyDigests(NOW)).toBe(0);
+    expect(mockQuery.mock.calls.some(([q]) => /^INSERT INTO notification_email_deliveries/.test(flat(q)))).toBe(false);
+    mockRoom.mockReturnValue(true);
   });
 
   it('claims the member\'s week, sends one email, and settles the claim as sent', async () => {

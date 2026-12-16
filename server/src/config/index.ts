@@ -141,6 +141,9 @@ export const config = {
   //   on  — the gate and the digest jobs run (default)
   //   off — every such email goes at once, as before the gate, and no digest job runs
   notificationEmailGate: (['off', 'on'] as const).find(m => m === process.env.NOTIFICATION_EMAIL_GATE) ?? 'on',
+  // On the mail provider's free plan (100 emails a day), the weekly digest and "You should meet …" stop once this many
+  // emails have gone that day, so sign-in links always have room (email.service.ts, roomForNewsEmails). Unused on a paid plan.
+  newsEmailDailyCeiling: Number(process.env.NEWS_EMAIL_DAILY_CEILING) || 70,
   calendarTokenKey: process.env.CALENDAR_TOKEN_KEY || '',
   // Where the browser starts a connection and where the provider sends it back (`<base>/api/calendar/<provider>/...`).
   // Unset, the API's own address (API_BASE_URL). The registered redirect URIs must match it exactly.

@@ -73,9 +73,31 @@ function isDailyQuotaRefusal(error: unknown): boolean {
   return !!e && e.statusCode === 429 && /daily_quota/i.test(`${String(e.name ?? '')} ${String(e.message ?? '')}`);
 }
 
-/** Tests only: the next daily-quota refusal is logged as an error again. */
+/** Tests only: the next daily-quota refusal is logged as an error again, and the day's count is forgotten. */
 export function __resetDailyQuotaNoticeForTests(): void {
   dailyQuotaNoticedAt = 0;
+  sentOnProviderDay = null;
+}
+
+// ─── Room for the emails nobody asked for (16 Dec 2026) ──────────────────────────────────────────────────────
+// The provider's free plan takes 100 emails a day, counted from midnight UTC, and refuses every email after that, a
+// member's sign-in link included. The first weekly digest alone was 99. So the emails that go to everyone at once and
+// that nobody is waiting for (the weekly digest, "You should meet …") stop at config.newsEmailDailyCeiling and leave
+// the rest of the day to sign-ins, meeting requests and invites. The provider says how many have gone with every email
+// it takes (x-resend-daily-quota); a paid plan has no such limit and sends no such header, so nothing is held back there.
+const providerDay = (now: number) => new Date(now).toISOString().slice(0, 10);
+let sentOnProviderDay: { day: string; used: number } | null = null;
+
+function noteProviderCount(headers: Record<string, string> | null | undefined): void {
+  const raw = headers?.['x-resend-daily-quota'];
+  const used = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  sentOnProviderDay = Number.isFinite(used) ? { day: providerDay(Date.now()), used } : null;
+}
+
+/** Whether an email nobody is waiting for may still go today. Yes until the provider has said otherwise today. */
+export function roomForNewsEmails(now: number = Date.now()): boolean {
+  if (!sentOnProviderDay || sentOnProviderDay.day !== providerDay(now)) return true;
+  return sentOnProviderDay.used < config.newsEmailDailyCeiling;
 }
 
 /**
@@ -207,9 +229,10 @@ async function sendEmail(opts: {
   const MAX_RETRIES = 3;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     await awaitSendTurn(bulkLane.getStore() === true);
-    const { error } = await client.emails.send(emailPayload);
+    const { error, headers } = await client.emails.send(emailPayload);
 
     if (!error) {
+      noteProviderCount(headers);
       if (attempt > 0) logger.warn({ to: opts.to, attempt }, `Email sent after ${attempt} retries: ${opts.subject}`);
       else logger.info({ to: opts.to }, `Email sent: ${opts.subject}`);
       return { sent: true };
@@ -220,6 +243,7 @@ async function sendEmail(opts: {
     // logged as an error once, the rest at debug.
     if (isDailyQuotaRefusal(error)) {
       const now = Date.now();
+      sentOnProviderDay = { day: providerDay(now), used: Number.POSITIVE_INFINITY };
       if (now - dailyQuotaNoticedAt > DAILY_QUOTA_NOTICE_MS) {
         dailyQuotaNoticedAt = now;
         logger.error({ error, to: opts.to }, `The mail provider's daily quota is used up; emails are not sent until it resets: ${opts.subject}`);

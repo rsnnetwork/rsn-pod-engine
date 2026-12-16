@@ -26,13 +26,13 @@ import { presenceState } from '../presence/presence.service';
 import { digestRecipient, digestSwitchOn } from './notification-digest.service';
 import { greetingName, loadGateMember, memberZoneSql } from './notification-email.service';
 import {
-  SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, pickSuggestion, suggestionEmailData, type SuggestionCandidate,
+  SUGGESTED_PER_WEEK, SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, pickSuggestion, suggestionEmailData, type SuggestionCandidate,
 } from './person-suggestion.rules';
 
 export const SUGGESTION_EMAIL_TYPE = 'person_suggestion';
 const MEMBERS_PER_RUN = 50;
-/** How many For You matches are read to find one not emailed before. */
-const MATCHES_READ = 20;
+/** How many For You matches are read to find one that may be emailed. */
+const MATCHES_READ = 50;
 const UNSUBSCRIBE_PURPOSE = 'person-suggestion-unsubscribe';
 const UNSUBSCRIBE_TTL = '60d';
 
@@ -75,7 +75,8 @@ async function suggestionCandidates(now: Date): Promise<Candidate[]> {
         AND NOT EXISTS (SELECT 1 FROM notification_email_deliveries d
                          WHERE d.user_id = u.id AND d.kind = 'suggestion'
                            AND d.local_day = ($1::timestamptz AT TIME ZONE z.zone)::date)
-      ORDER BY u.id
+      ORDER BY (SELECT MAX(d.local_day) FROM notification_email_deliveries d
+                 WHERE d.user_id = u.id AND d.kind = 'suggestion' AND d.status = 'sent') ASC NULLS FIRST, u.id
       LIMIT ${MEMBERS_PER_RUN}`,
     [now, [...SUGGESTION_WEEKDAYS]],
   )).rows;
@@ -118,9 +119,16 @@ async function emailsToday(userId: string, localDay: string): Promise<number> {
   return parseInt(r.rows[0]?.n ?? '0', 10);
 }
 
-async function alreadySuggested(userId: string): Promise<Set<string>> {
+/** Who this email must not name to the member: the people it named to them before, and those named to enough members this week. */
+async function notToSuggest(userId: string): Promise<Set<string>> {
   const r = await query<{ suggested_user_id: string }>(
-    `SELECT suggested_user_id FROM person_suggestion_emails WHERE user_id = $1`, [userId]);
+    `SELECT suggested_user_id FROM person_suggestion_emails WHERE user_id = $1
+      UNION
+     SELECT suggested_user_id FROM person_suggestion_emails
+      WHERE created_at > NOW() - INTERVAL '7 days'
+      GROUP BY suggested_user_id HAVING COUNT(*) >= ${SUGGESTED_PER_WEEK}`,
+    [userId],
+  );
   return new Set(r.rows.map((x) => x.suggested_user_id));
 }
 
@@ -153,7 +161,7 @@ async function sendSuggestionFor(candidate: Candidate, now: Date): Promise<boole
   }
   const deliveryId = await claimSuggestionDay(member.id, candidate.local_day);
   if (!deliveryId) return false;
-  const person = pickSuggestion(await forYouMatches(member.id), await alreadySuggested(member.id));
+  const person = pickSuggestion(await forYouMatches(member.id), await notToSuggest(member.id));
   if (!person) {
     await settle(deliveryId, 'skipped');
     return false;
@@ -184,6 +192,9 @@ export async function processPersonSuggestions(now: Date = new Date()): Promise<
   let sent = 0;
   await emailService.asBulkEmail(async () => {
     for (const candidate of await suggestionCandidates(now)) {
+      // The day's room for emails nobody asked for is used up (email.service.ts): the member is not claimed, and whoever
+      // has waited longest goes first next time.
+      if (!emailService.roomForNewsEmails()) break;
       try {
         // A reserved test address is claimed and skipped, so the run never picks it again today.
         if (isReservedTestAddress(candidate.email)) {
@@ -215,7 +226,7 @@ const EXAMPLE_PERSON: SuggestionCandidate = {
 export async function sendPersonSuggestionSample(adminId: string, now: Date = new Date()): Promise<{ sent: boolean; to: string; example: boolean }> {
   const member = await loadGateMember(adminId, now);
   if (!member?.email) return { sent: false, to: '', example: false };
-  const person = pickSuggestion(await forYouMatches(member.id), await alreadySuggested(member.id));
+  const person = pickSuggestion(await forYouMatches(member.id), await notToSuggest(member.id));
   const data = suggestionEmailData(greetingName(member), person ?? EXAMPLE_PERSON, {
     clientUrl: config.clientUrl, settingsUrl: `${config.clientUrl}/settings`, unsubscribeUrl: suggestionUnsubscribeUrlFor(member.id),
   });

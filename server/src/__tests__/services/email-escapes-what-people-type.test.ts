@@ -226,7 +226,7 @@ const cases: Case[] = [
 // the bulk lane and the test clock) and the daily-quota notice reset (H2b item 8b).
 const NOT_BUILDERS = [
   'MEETING_INVITE_LINE', 'SEND_GAP_MS', '__resetDailyQuotaNoticeForTests', '__setSendPaceForTests', 'asBulkEmail',
-  'emailCardClose', 'emailCardOpen', 'emailProviderReady', 'isEmailTypeEnabled',
+  'emailCardClose', 'emailCardOpen', 'emailProviderReady', 'isEmailTypeEnabled', 'roomForNewsEmails',
 ];
 
 // ── Running one ──────────────────────────────────────────────────────────────────────────────────
