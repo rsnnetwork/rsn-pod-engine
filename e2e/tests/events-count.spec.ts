@@ -79,7 +79,7 @@ test('at the planned end it goes by itself, on a phone and a computer, and Join 
 });
 
 test('both leave a real call early: it goes for both at once, and is back when one returns', async () => {
-  test.skip(LOCAL || process.env.E2E_ENGINE === 'webkit', 'needs a real LiveKit server and WebRTC');
+  test.skip((LOCAL && !process.env.E2E_REAL_ROOMS) || process.env.E2E_ENGINE === 'webkit', 'needs a real LiveKit server, its webhooks and WebRTC');
   await meeting(25 * 60);
   const [anaHome, boHome] = [await open(browser, ana, '/connections'), await open(browser, bo, '/connections', 390)];
   for (const page of [anaHome, boHome]) await says(page, 'Events, 1 upcoming meeting, live now');

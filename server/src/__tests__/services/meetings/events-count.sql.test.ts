@@ -3,7 +3,7 @@
 // person alone in the room ends nothing. Needs the local scratch database with migration 168 applied:
 //   MEETING_COUNT_SQL_TEST_DB=postgresql://…@127.0.0.1:54329/rsn_c2 npx jest src/__tests__/services/meetings/events-count.sql.test.ts
 import { randomUUID } from 'crypto';
-import { Client, type PoolClient } from 'pg';
+import { Client } from 'pg';
 
 const url = process.env.MEETING_COUNT_SQL_TEST_DB;
 const suite = url ? describe : describe.skip;
@@ -53,8 +53,10 @@ suite('the Events count on a real Postgres', () => {
     expect(mockEmit).toHaveBeenCalledWith(meeting, [a, b]);
     await bothLeftMeeting(conv);
     expect(mockEmit).toHaveBeenCalledTimes(1);
-    expect(await backInMeeting(mockClient as unknown as PoolClient, meeting)).toBe(true);
+    await backInMeeting(conv);
+    expect(mockEmit).toHaveBeenCalledTimes(2);
     expect(await count()).toEqual([1, 1]);
-    expect(await backInMeeting(mockClient as unknown as PoolClient, meeting)).toBe(false);
+    await backInMeeting(conv);
+    expect(mockEmit).toHaveBeenCalledTimes(2);
   });
 });

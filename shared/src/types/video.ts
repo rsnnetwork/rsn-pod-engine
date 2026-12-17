@@ -26,4 +26,6 @@ export interface VideoParticipant {
   roomId: string;
   joinedAt: Date;
   isConnected: boolean;
+  /** This connection's own id in the room (LiveKit's participant sid); the same person has a new one each time. */
+  sid?: string;
 }

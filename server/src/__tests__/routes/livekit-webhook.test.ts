@@ -40,6 +40,9 @@ jest.mock('../../services/orchestration/state/canonical-state', () => ({
   writeCanonical: jest.fn(async () => {}),
 }));
 
+const mockCallRoomEvent = jest.fn(async () => {});
+jest.mock('../../services/dm/call-room-events', () => ({ callRoomEvent: mockCallRoomEvent }));
+
 import express from 'express';
 import request from 'supertest';
 
@@ -108,6 +111,16 @@ describe('LiveKit webhook handler', () => {
     expect(mockUpdateCanonicalParticipant).toHaveBeenCalledWith(
       'sess2', 'u2', { connState: 'connected', lastSeenAt: expect.any(Number) }
     );
+  });
+
+  it('hands every verified room event to the call rooms, a finished room (no participant) included', async () => {
+    const post = (event: object) => {
+      mockReceive.mockResolvedValue(event);
+      return request(app).post('/api/webhooks/livekit').set('Content-Type', 'application/webhook+json').set('Authorization', 'Bearer sig').send('{}');
+    };
+    await post({ event: 'participant_left', room: { name: 'dm-x' }, participant: { identity: 'u1', sid: 'PA_1' } });
+    expect((await post({ event: 'room_finished', room: { name: 'dm-x' } })).status).toBe(200);
+    expect(mockCallRoomEvent.mock.calls).toEqual([['participant_left', 'dm-x', 'PA_1'], ['room_finished', 'dm-x', undefined]]);
   });
 
   it('always responds 200 even when receiver.receive throws', async () => {

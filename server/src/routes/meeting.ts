@@ -207,8 +207,8 @@ router.post(
 
 // POST /dm/conversations/:id/call/leave { sid } — I have left this conversation's call on purpose: take that
 // connection of mine (its LiveKit participant sid) out of the room, so the other person is told at once even when the
-// leave my browser sent never reached LiveKit (leave fix, 2 Nov 2026). The room's membership reaches both people through
-// LiveKit itself; when the last of the two leaves, the service marks the meeting left and tells both screens (17 Dec 2026).
+// leave my browser sent never reached LiveKit (leave fix, 2 Nov 2026). It changes no data any screen reads: the room's
+// membership reaches both people through LiveKit itself, so there is no entity to emit.
 const callLeaveBodySchema = z.object({
   sid: z.string().regex(/^PA_[A-Za-z0-9]+$/).max(64),
 });

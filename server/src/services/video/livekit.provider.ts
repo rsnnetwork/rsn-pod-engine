@@ -172,6 +172,7 @@ export class LiveKitProvider implements IVideoProvider {
         roomId,
         joinedAt: new Date(Number(p.joinedAt) * 1000),
         isConnected: p.state === 1, // ACTIVE state
+        sid: p.sid,
       }));
     } catch (err: any) {
       // No room means nobody in it. The sweep asks about every lobby it still

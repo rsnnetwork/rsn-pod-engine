@@ -14,6 +14,7 @@ import { Router, raw } from 'express';
 import { WebhookReceiver } from 'livekit-server-sdk';
 import { config } from '../config';
 import logger from '../config/logger';
+import { callRoomEvent } from '../services/dm/call-room-events';
 import { healParticipantConnState } from '../services/orchestration/state/livekit-sweep';
 
 const receiver = new WebhookReceiver(config.livekit.apiKey, config.livekit.apiSecret);
@@ -49,6 +50,7 @@ webhooksRouter.post('/livekit', raw({ type: 'application/webhook+json' }), async
         }
       }
     }
+    if (room) await callRoomEvent(event.event, room, event.participant?.sid);
     res.status(200).end();
   } catch (err) {
     logger.warn({ err }, 'LiveKit webhook receive failed');

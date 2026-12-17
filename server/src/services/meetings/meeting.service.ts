@@ -450,11 +450,13 @@ export async function bothLeftMeeting(conversationId: string): Promise<void> {
   for (const m of ended.rows) await emitMeetingChanged(m.id, [m.user_a_id, m.user_b_id]);
 }
 
-/** Someone came back into a meeting both had left: it counts again. On the caller's transaction; true when it changed. */
-export async function backInMeeting(client: PoolClient, meetingId: string): Promise<boolean> {
-  const back = await client.query(
-    `UPDATE meetings SET both_left_at = NULL WHERE id = $1 AND both_left_at IS NOT NULL RETURNING id`,
-    [meetingId],
+/** Someone is in the room again: the meeting both had left counts again, on both screens. */
+export async function backInMeeting(conversationId: string): Promise<void> {
+  const back = await query<{ id: string; user_a_id: string; user_b_id: string }>(
+    `UPDATE meetings m SET both_left_at = NULL
+      WHERE m.conversation_id = $1 AND m.status = 'scheduled' AND m.both_left_at IS NOT NULL AND ${ENDS_AT} >= NOW()
+      RETURNING m.id, m.user_a_id, m.user_b_id`,
+    [conversationId],
   );
-  return back.rows.length > 0;
+  for (const m of back.rows) await emitMeetingChanged(m.id, [m.user_a_id, m.user_b_id]);
 }
