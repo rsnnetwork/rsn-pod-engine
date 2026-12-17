@@ -113,7 +113,7 @@ const suggestion = {
   personFirstName: 'Stefan',
   roleLine: 'Author · Mister Raw',
   reason: 'You are both authors',
-  theyCanBring: 'Book publishing',
+  theirWords: 'Book publishing',
   avatarUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
   profileUrl: 'https://app.rsn.network/people/u1?from=For%20You',
   forYouUrl: 'https://app.rsn.network/',

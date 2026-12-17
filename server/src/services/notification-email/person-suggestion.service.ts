@@ -9,8 +9,9 @@
 //   claim   one notification_email_deliveries row (kind 'suggestion') per member per day of their own: the instance that
 //           inserts it is the one that sends; a member online with "only when away" on is not claimed and is tried
 //           again at the next run, the same day.
-//   person  the first strong For You match not asked, saved or emailed before (person_suggestion_emails, migration 164).
-//           Nobody left: the day is claimed and skipped.
+//   person  one person from For You's wider list, not asked, saved or emailed before (person_suggestion_emails,
+//           migration 164), whose card answers something the member wrote (person-reason.service.ts, 17 Dec 2026).
+//           Nobody: the day is claimed and skipped. Most members get no email most days, on purpose.
 //   switch  email_config 'person_suggestion', OFF until the owner has read a sample (sendPersonSuggestionSample); a
 //           missing row or a failed read is off. The member's own: Settings, "People worth meeting", and the email's
 //           one-click unsubscribe (routes/email-unsubscribe.ts).
@@ -26,12 +27,14 @@ import { presenceState } from '../presence/presence.service';
 import { digestRecipient, digestSwitchOn } from './notification-digest.service';
 import { greetingName, loadGateMember, memberZoneSql } from './notification-email.service';
 import {
-  SUGGESTED_PER_WEEK, SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, pickSuggestion, suggestionEmailData, type SuggestionCandidate,
+  SUGGESTED_PER_WEEK, SUGGESTION_HOUR, SUGGESTION_WEEKDAYS, decideSuggestionSend, maySuggest, suggestionEmailData, type SuggestionCandidate,
 } from './person-suggestion.rules';
+import { canFindReasons, findPersonReason } from './person-reason.service';
+import type { PersonReason } from './person-reason.rules';
 
 export const SUGGESTION_EMAIL_TYPE = 'person_suggestion';
 const MEMBERS_PER_RUN = 50;
-/** How many For You matches are read to find one that may be emailed. */
+/** How many of For You's people are read to find one with a reason. */
 const MATCHES_READ = 50;
 const UNSUBSCRIBE_PURPOSE = 'person-suggestion-unsubscribe';
 const UNSUBSCRIBE_TTL = '60d';
@@ -132,10 +135,17 @@ async function notToSuggest(userId: string): Promise<Set<string>> {
   return new Set(r.rows.map((x) => x.suggested_user_id));
 }
 
-/** For You's own list, best first. Imported when needed: the matching service reaches back into the email services. */
-async function forYouMatches(userId: string): Promise<SuggestionCandidate[]> {
+/**
+ * The person to name and why, or null. For You's wider list (browse), since what decides is the reason, not the score.
+ * The matching service is imported when needed: it reaches back into the email services.
+ */
+export async function personWithReason(userId: string): Promise<{ person: SuggestionCandidate; why: PersonReason } | null> {
   const { getPlatformMatches } = await import('../matching/platform-match.service');
-  return (await getPlatformMatches(userId, { limit: MATCHES_READ })).matches;
+  const { matches } = await getPlatformMatches(userId, { browse: true, limit: MATCHES_READ });
+  const people = maySuggest<SuggestionCandidate>(matches, await notToSuggest(userId));
+  const why = await findPersonReason(userId, people.map((p) => p.userId));
+  const person = why && people.find((p) => p.userId === why.userId);
+  return person ? { person, why } : null;
 }
 
 /** One member's suggestion. Returns whether an email went. */
@@ -161,14 +171,21 @@ async function sendSuggestionFor(candidate: Candidate, now: Date): Promise<boole
   }
   const deliveryId = await claimSuggestionDay(member.id, candidate.local_day);
   if (!deliveryId) return false;
-  const person = pickSuggestion(await forYouMatches(member.id), await notToSuggest(member.id));
-  if (!person) {
+  let found: Awaited<ReturnType<typeof personWithReason>>;
+  try {
+    found = await personWithReason(member.id);
+  } catch (err) {
+    await settle(deliveryId, 'failed');
+    throw err;
+  }
+  if (!found) {
     await settle(deliveryId, 'skipped');
     return false;
   }
+  const { person, why } = found;
   let sent = false;
   try {
-    const data = suggestionEmailData(greetingName(member), person, {
+    const data = suggestionEmailData(greetingName(member), person, why, {
       clientUrl: config.clientUrl, settingsUrl: `${config.clientUrl}/settings`, unsubscribeUrl: suggestionUnsubscribeUrlFor(member.id),
     });
     sent = (await emailService.sendPersonSuggestionEmail(member.email, data)).sent;
@@ -188,7 +205,7 @@ async function sendSuggestionFor(candidate: Candidate, now: Date): Promise<boole
 
 export async function processPersonSuggestions(now: Date = new Date()): Promise<number> {
   if (config.notificationEmailGate === 'off') return 0;
-  if (!(await digestSwitchOn(SUGGESTION_EMAIL_TYPE))) return 0;
+  if (!canFindReasons() || !(await digestSwitchOn(SUGGESTION_EMAIL_TYPE))) return 0;
   let sent = 0;
   await emailService.asBulkEmail(async () => {
     for (const candidate of await suggestionCandidates(now)) {
@@ -212,24 +229,27 @@ export async function processPersonSuggestions(now: Date = new Date()): Promise<
 
 // ── The admin's sample ──────────────────────────────────────────────────────────────────────────────────────
 
-/** An example person for an admin For You has nobody new for: invented, and marked as such. */
+/** An example person for an admin there is no reason to introduce anyone to: invented, and marked as such. */
 const EXAMPLE_PERSON: SuggestionCandidate = {
   userId: 'example', displayName: 'Anna Example', avatarUrl: null, professionalRole: 'Author', company: 'Sample Press',
-  theyCanBring: 'Sample: ten years of publishing, and an introduction to a literary agent.', saved: false, strength: 'strong',
-  reason: 'Sample: you both write books, and Anna is looking for co-authors.', pokeStatus: null,
+  saved: false, pokeStatus: null,
+};
+const EXAMPLE_WHY: Pick<PersonReason, 'reason' | 'theirWords'> = {
+  reason: 'Sample: you want help finding a publisher for your first book. Anna worked ten years as an editor.',
+  theirWords: 'ten years as an editor at a small publishing house',
 };
 
 /**
- * One sample to the admin's own address, built from their own For You (or an example when it has nobody new), whatever
+ * One sample to the admin's own address, built from their own For You (or an example when nobody there has a reason), whatever
  * the switches say. Nothing is recorded, so the sample's person can still be suggested to them for real.
  */
 export async function sendPersonSuggestionSample(adminId: string, now: Date = new Date()): Promise<{ sent: boolean; to: string; example: boolean }> {
   const member = await loadGateMember(adminId, now);
   if (!member?.email) return { sent: false, to: '', example: false };
-  const person = pickSuggestion(await forYouMatches(member.id), await notToSuggest(member.id));
-  const data = suggestionEmailData(greetingName(member), person ?? EXAMPLE_PERSON, {
+  const found = canFindReasons() ? await personWithReason(member.id) : null;
+  const data = suggestionEmailData(greetingName(member), found?.person ?? EXAMPLE_PERSON, found?.why ?? EXAMPLE_WHY, {
     clientUrl: config.clientUrl, settingsUrl: `${config.clientUrl}/settings`, unsubscribeUrl: suggestionUnsubscribeUrlFor(member.id),
   });
   const result = await emailService.sendPersonSuggestionEmail(member.email, data);
-  return { sent: result.sent, to: member.email, example: person === null };
+  return { sent: result.sent, to: member.email, example: found === null };
 }

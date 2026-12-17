@@ -1606,7 +1606,7 @@ export async function sendWeeklyDigestEmail(to: string, data: WeeklyDigestEmailD
 }
 
 // ─── "You should meet …" (Shradha, 11 Dec 2026) ─────────────────────────────────────────────────────────────
-// One person For You suggests, with its own reason, sent at most on a Tuesday and a Thursday morning
+// One person whose card answers something the member wrote, with that reason, sent at most on a Tuesday and a Thursday morning
 // (person-suggestion.service.ts). The button opens their profile, where the member can ask to meet, save them, or say
 // they are not for them. With List-Unsubscribe, as the weekly email.
 
@@ -1619,15 +1619,15 @@ export function buildPersonSuggestionEmail(d: PersonSuggestionEmailData): { subj
     `<p style="color:#1a1a2e;font-size:14px;font-weight:700;margin:18px 0 4px 0;">${escapeHtml(title)}</p><p style="color:#374151;font-size:15px;line-height:1.6;margin:0;">${escapeHtml(body)}</p>`;
   const body = `
           <p style="color:#6b7280;font-size:14px;margin:0 0 24px 0;text-align:center;">Someone worth meeting</p>
-          <p style="color:#1a1a2e;font-size:16px;line-height:1.6;margin:0 0 20px 0;">Hi ${escapeHtml(d.recipientName)}, based on your answers we think you should meet ${escapeHtml(d.personName)}.</p>
+          <p style="color:#1a1a2e;font-size:16px;line-height:1.6;margin:0 0 20px 0;">Hi ${escapeHtml(d.recipientName)}, based on what you wrote we think you should meet ${escapeHtml(d.personName)}.</p>
           <div style="border:1px solid #e5e7eb;border-radius:12px;padding:20px;">
             <div style="text-align:center;">
               ${photo}
               <p style="color:#1a1a2e;font-size:18px;font-weight:700;margin:0;">${escapeHtml(d.personName)}</p>
               ${d.roleLine ? `<p style="color:#6b7280;font-size:14px;margin:4px 0 0 0;">${escapeHtml(d.roleLine)}</p>` : ''}
             </div>
-            ${d.reason ? block('Why you should meet', d.reason) : ''}
-            ${d.theyCanBring ? block('They can bring', d.theyCanBring) : ''}
+            ${block('Why you should meet', d.reason)}
+            ${block(`From ${d.personFirstName}'s profile`, `“${d.theirWords}”`)}
           </div>
           <div style="text-align:center;margin:24px 0 8px 0;"><a href="${escapeAttr(d.profileUrl)}" style="${DIGEST_BUTTON}">See ${escapeHtml(d.personFirstName)}'s profile</a></div>
           <p style="color:#6b7280;font-size:14px;line-height:1.6;text-align:center;margin:12px 0 0 0;">On the profile you can ask to meet, save them for later, or tell us they are not for you.</p>
@@ -1635,14 +1635,14 @@ export function buildPersonSuggestionEmail(d: PersonSuggestionEmailData): { subj
   const footer = `${settingsFooter('You are receiving this because "People worth meeting" is on in your email settings.', d.settingsUrl)}<br><a href="${escapeAttr(d.unsubscribeUrl)}" style="${DIGEST_FOOTER_LINK}">Stop these emails</a>`;
   const html = digestPage(subject, body, footer);
   const lines = [
-    `Hi ${d.recipientName}, based on your answers we think you should meet ${d.personName}${d.roleLine ? ` (${d.roleLine})` : ''}.`,
-    d.reason ? `Why you should meet: ${d.reason}` : null,
-    d.theyCanBring ? `They can bring: ${d.theyCanBring}` : null,
+    `Hi ${d.recipientName}, based on what you wrote we think you should meet ${d.personName}${d.roleLine ? ` (${d.roleLine})` : ''}.`,
+    `Why you should meet: ${d.reason}`,
+    `From ${d.personFirstName}'s profile: “${d.theirWords}”`,
     `See ${d.personFirstName}'s profile: ${d.profileUrl}`,
     `Everyone we suggest for you: ${d.forYouUrl}`,
     `Choose how often REASON emails you: ${d.settingsUrl}\nStop these emails: ${d.unsubscribeUrl}`,
     'REASON — Meet people you have a reason to know.',
-  ].filter((l): l is string => l !== null);
+  ];
   return { subject, html, text: lines.join('\n\n') };
 }
 

@@ -359,17 +359,20 @@ export function intentTextV2(keys: FindV2Key[], findOther: string | null, findSp
   return parts.length ? parts.join('; ') : null;
 }
 
+/** Every phrase a tick box puts into a member's wants, v1 and v2 (the 'You should meet' email drops them whole, 17 Dec 2026). */
+export const TICK_WANT_PHRASES: readonly string[] = [
+  ...Object.values(MEET_SIGNALS).map(s => s.wantText),
+  ...Object.values(INTENT_SIGNALS).map(s => s.reasonText),
+  ...Object.values(MEET_V2_SIGNALS).map(s => s.wantText),
+  ...Object.values(FIND_V2_SIGNALS).map(s => s.intentText),
+].filter((t): t is string => !!t);
+
 /**
  * Every word a tick box puts into a member's wants (who_i_want_to_meet, my_intent, why_i_want_to_meet), v1 and v2
  * (29 Nov 2026). The wants hold the member's own words and these canned ones in one text, so a scorer that gives the
  * member's own specific words more weight (platform-match's wordRarity) reads these as the ticks', never as theirs.
  */
-export const TICK_WANT_WORDS: ReadonlySet<string> = new Set(tokenizeTerms([
-  ...Object.values(MEET_SIGNALS).map(s => s.wantText),
-  ...Object.values(INTENT_SIGNALS).map(s => s.reasonText),
-  ...Object.values(MEET_V2_SIGNALS).map(s => s.wantText),
-  ...Object.values(FIND_V2_SIGNALS).map(s => s.intentText),
-]));
+export const TICK_WANT_WORDS: ReadonlySet<string> = new Set(tokenizeTerms([...TICK_WANT_PHRASES]));
 
 /**
  * What they can offer, as one line for the card and the scorer, or null when it names nothing. Sharing what

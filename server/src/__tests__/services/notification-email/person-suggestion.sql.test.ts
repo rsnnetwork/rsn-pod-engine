@@ -49,6 +49,12 @@ jest.mock('../../../services/matching/platform-match.service', () => ({
   getPlatformMatches: async (userId: string) => ({ matches: mockMatchesFor(userId), profileIncomplete: false }),
 }));
 
+jest.mock('../../../services/notification-email/person-reason.service', () => ({
+  __esModule: true,
+  canFindReasons: () => true,
+  findPersonReason: async (_member: string, ids: string[]) => (ids.length ? { userId: ids[0], reason: 'You want an author. Stefan is one.', theirWords: 'writes books' } : null),
+}));
+
 import { processPersonSuggestions } from '../../../services/notification-email/person-suggestion.service';
 
 suite('"You should meet …" on a real Postgres (one rolled-back transaction)', () => {

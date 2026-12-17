@@ -383,10 +383,10 @@ const cases: EmailCase[] = [
   {
     fn: 'sendPersonSuggestionEmail', label: 'someone worth meeting (11 Dec 2026)', subject: 'Someone worth meeting: Stefan Avivson',
     brandLine: MEET,
-    says: ['based on your answers we think you should meet Stefan Avivson'],
+    says: ['based on what you wrote we think you should meet Stefan Avivson', 'published three books'],
     run: () => emailService.sendPersonSuggestionEmail('delivered+ana@resend.dev', {
-      recipientName: 'Ana', personName: 'Stefan Avivson', personFirstName: 'Stefan', roleLine: 'Author', reason: 'You are both authors',
-      theyCanBring: null, avatarUrl: null, profileUrl: 'https://app.rsn.network/people/u1?from=For%20You', forYouUrl: 'https://app.rsn.network/',
+      recipientName: 'Ana', personName: 'Stefan Avivson', personFirstName: 'Stefan', roleLine: 'Author', reason: 'You want help with your first book. Stefan has published three.',
+      theirWords: 'published three books', avatarUrl: null, profileUrl: 'https://app.rsn.network/people/u1?from=For%20You', forYouUrl: 'https://app.rsn.network/',
       settingsUrl: 'https://app.rsn.network/settings', unsubscribeUrl: 'https://api.rsn.network/api/email/unsubscribe/suggestions?token=abc',
     }),
   },

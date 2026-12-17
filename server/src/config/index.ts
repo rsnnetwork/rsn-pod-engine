@@ -67,6 +67,10 @@ export const config = {
   onboardingEnrichModel: process.env.ONBOARDING_ENRICH_MODEL || 'claude-haiku-4-5',
   // Escalation target when the cheap (Haiku) enrichment is low-confidence (Stefan's rule).
   onboardingEnrichFallbackModel: process.env.ONBOARDING_ENRICH_FALLBACK_MODEL || 'claude-sonnet-4-6',
+  // The "You should meet" email's reason (17 Dec 2026): the small model reads every member who typed something, at most
+  // twice a week; the final one only where the small one found somebody.
+  personReasonModel: process.env.PERSON_REASON_MODEL || 'claude-haiku-5-5',
+  personReasonFinalModel: process.env.PERSON_REASON_FINAL_MODEL || 'claude-sonnet-5-5',
   // Who hears, at most once an hour, that the prepaid Anthropic balance is empty (comma-separated).
   llmBalanceAlertTo: process.env.LLM_BALANCE_ALERT_TO || 'dev@rsn.network',
 

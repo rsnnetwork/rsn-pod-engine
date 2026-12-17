@@ -35,6 +35,14 @@ jest.mock('../../../services/matching/platform-match.service', () => ({
   __esModule: true,
 }));
 
+const mockReason = jest.fn();
+let mockHasKey = true;
+jest.mock('../../../services/notification-email/person-reason.service', () => ({
+  findPersonReason: (...a: unknown[]) => mockReason(...a),
+  canFindReasons: () => mockHasKey,
+  __esModule: true,
+}));
+
 import jwt from 'jsonwebtoken';
 import {
   mintSuggestionUnsubscribeToken, processPersonSuggestions, readSuggestionUnsubscribeToken, sendPersonSuggestionSample,
@@ -45,6 +53,7 @@ import type { GateMemberRow } from '../../../services/notification-email/notific
 
 const NOW = new Date('2026-12-15T10:30:00Z'); // a Tuesday
 const flat = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim();
+const WHY = { userId: 'stefan', reason: 'You want help with your first book. Stefan has published three.', theirWords: 'published three books' };
 const ana: GateMemberRow = {
   id: 'ana', email: 'ana@getreason.app', display_name: 'Ana Lopez', first_name: 'Ana', status: 'active', account_kind: 'member',
   notify_email: true, notification_prefs: {}, last_seen_at: null, local_day: '2026-12-15',
@@ -73,6 +82,8 @@ beforeEach(() => {
   suggestedBefore = [];
   mockPresence = 'offline';
   mockSend.mockResolvedValue({ sent: true });
+  mockHasKey = true;
+  mockReason.mockResolvedValue(WHY);
   mockMatches.mockResolvedValue({ matches: [stefan], profileIncomplete: false });
   mockQuery.mockImplementation(async (sql: unknown) => {
     const s = flat(sql);
@@ -127,13 +138,13 @@ describe('who is asked for', () => {
 });
 
 describe('the run', () => {
-  it('claims the member\'s day, emails one strong For You match with its reason, records them, and settles as sent', async () => {
+  it('claims the member\'s day, emails one person with the reason found for them, records them, and settles as sent', async () => {
     expect(await processPersonSuggestions(NOW)).toBe(1);
     expect(mockSend).toHaveBeenCalledTimes(1);
     const [to, data] = mockSend.mock.calls[0];
     expect(to).toBe('ana@getreason.app');
     expect(data).toMatchObject({
-      recipientName: 'Ana', personName: 'Stefan Avivson', reason: "You're looking to meet authors, and Stefan is an Author.",
+      recipientName: 'Ana', personName: 'Stefan Avivson', reason: WHY.reason, theirWords: WHY.theirWords,
       profileUrl: 'https://app.rsn.network/people/stefan?from=For%20You',
     });
     expect(data.unsubscribeUrl).toMatch(/^https:\/\/api\.rsn\.network\/api\/email\/unsubscribe\/suggestions\?token=/);
@@ -142,8 +153,36 @@ describe('the run', () => {
     expect(flat(claims()[0][0])).toContain("ON CONFLICT (user_id, kind, local_day) WHERE kind = 'suggestion' DO NOTHING");
   });
 
+  it('looks for the reason among For You\'s wider list', async () => {
+    await processPersonSuggestions(NOW);
+    expect(mockMatches).toHaveBeenCalledWith('ana', { browse: true, limit: 50 });
+    expect(mockReason).toHaveBeenCalledWith('ana', ['stefan']);
+  });
+
+  it('a strong For You match with no reason found is not emailed (Stefan, 17 Dec 2026): claimed and skipped', async () => {
+    mockReason.mockResolvedValue(null);
+    expect(await processPersonSuggestions(NOW)).toBe(0);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(recorded()).toEqual([]);
+    expect(settled()).toEqual(['skipped']);
+  });
+
+  it('when the reason cannot be looked for, nothing is sent and the day is settled as failed, not left open', async () => {
+    mockReason.mockRejectedValue(new Error('credit balance is too low'));
+    expect(await processPersonSuggestions(NOW)).toBe(0);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(settled()).toEqual(['failed']);
+  });
+
+  it('with no key for the model nobody is claimed or emailed', async () => {
+    mockHasKey = false;
+    expect(await processPersonSuggestions(NOW)).toBe(0);
+    expect(claims()).toHaveLength(0);
+  });
+
   it('never names someone emailed before: with only them left, the day is claimed and skipped', async () => {
     suggestedBefore = [{ suggested_user_id: 'stefan' }];
+    mockReason.mockImplementation(async (_id: string, ids: string[]) => (ids.length ? WHY : null));
     expect(await processPersonSuggestions(NOW)).toBe(0);
     expect(mockSend).not.toHaveBeenCalled();
     expect(settled()).toEqual(['skipped']);
@@ -248,8 +287,8 @@ describe('the admin\'s sample', () => {
     expect(claims()).toHaveLength(0);
   });
 
-  it('with nobody new in their For You, an example clearly made up', async () => {
-    mockMatches.mockResolvedValue({ matches: [], profileIncomplete: false });
+  it('with a reason to meet nobody, an example clearly made up', async () => {
+    mockReason.mockResolvedValue(null);
     const result = await sendPersonSuggestionSample('ana', NOW);
     expect(result.example).toBe(true);
     expect(mockSend.mock.calls[0][1].personName).toBe('Anna Example');
