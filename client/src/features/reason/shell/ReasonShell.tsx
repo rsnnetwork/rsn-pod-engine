@@ -14,6 +14,7 @@ import { isAdmin } from '@/lib/utils';
 import { useMessagesUnread } from '@/features/messages/useMessagesUnread';
 import ToastContainer from '@/components/ui/Toast';
 import OnboardingTour from '@/features/onboarding/OnboardingTour';
+import HomeScreenPrompt from '@/features/home-screen/HomeScreenPrompt';
 import CalendarReturnWatcher from '@/features/calendar/CalendarReturnWatcher';
 import ShellSidebar from './ShellSidebar';
 import ShellTopbar from './ShellTopbar';
@@ -90,6 +91,7 @@ function MemberShell() {
       </div>
       <MobileNav unreadCount={unreadCount} />
       <OnboardingTour />
+      <HomeScreenPrompt />
       {/* Back from Google or Microsoft after connecting a calendar (Shirley pilot S8): finishes it and says how it went. */}
       <CalendarReturnWatcher />
       <ToastContainer />

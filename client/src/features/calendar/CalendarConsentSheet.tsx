@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { CalendarProvider } from '@rsn/shared';
+import { isStandalone } from '@/features/home-screen/home-screen';
 import Sheet from '@/features/reason/ui/Sheet';
 import { useToastStore } from '@/stores/toastStore';
 import { cn } from '@/lib/utils';
@@ -26,11 +27,6 @@ interface Props {
   /** The app path to come back to after the provider (this page). */
   returnTo: string;
   onClose: () => void;
-}
-
-function isStandalone(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
 }
 
 export default function CalendarConsentSheet({ provider, returnTo, onClose }: Props) {

@@ -16,6 +16,7 @@ import ChangeEmailDialog from './ChangeEmailDialog';
 import CloseAccountDialog from './CloseAccountDialog';
 import { REAUTH_WORDS } from './reauth';
 import CalendarsCard from '@/features/calendar/CalendarsCard';
+import HomeScreenCard from '@/features/home-screen/HomeScreenCard';
 
 /**
  * Phase J (1 May 2026 spec) — per-channel toggles for chat notifications.
@@ -524,6 +525,8 @@ export default function SettingsPage() {
 
       {/* Shirley pilot S8: optional calendar free/busy. Shows nothing while the server has it switched off. */}
       <CalendarsCard />
+
+      <HomeScreenCard />
 
       <AccountCard />
 

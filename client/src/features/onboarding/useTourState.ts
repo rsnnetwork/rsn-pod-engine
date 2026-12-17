@@ -33,6 +33,8 @@ export function useTourState() {
   });
 
   return {
+    /** The server has answered: until then `pending` false means nothing. */
+    known: data !== undefined,
     pending: !!data?.tour.pending,
     /** The last save did not go through. The tour stays open until the server says it was seen, so it has to say why. */
     failed: markSeen.isError,
