@@ -29,7 +29,7 @@ import { ErrorCodes, type LiveCallRequest, type PresenceState } from '@rsn/share
 import { getVideoProvider } from '../video/video.service';
 import * as blockService from '../block/block.service';
 import { presenceState } from '../presence/presence.service';
-import { stampAttendance } from '../meetings/meeting.service';
+import { backInMeeting, bothLeftMeeting, stampAttendance } from '../meetings/meeting.service';
 import { emitMeetingChanged } from '../meetings/meeting-tags';
 import { emitScheduleChanged } from '../meetings/open-times.service';
 import { CURRENT_MEETING_ID } from '../meetings/current-meeting';
@@ -212,7 +212,8 @@ async function recordJoin(conv: ConvParticipants, userId: string, standing: Stan
       }
     }
     const firstJoin = meetingId ? await stampAttendance(client, meetingId, conv.iAmA ? 'a' : 'b') : false;
-    return { attended: firstJoin, unlocked: bothJoined };
+    const back = meetingId ? await backInMeeting(client, meetingId) : false;
+    return { attended: firstJoin || back, unlocked: bothJoined };
   });
 
   if (attended && meetingId) await emitMeetingChanged(meetingId, [conv.user_a_id, conv.user_b_id]);
@@ -246,13 +247,23 @@ export async function leaveCallRoom(conversationId: string, userId: string, sid:
   if (conv.user_a_id !== userId && conv.user_b_id !== userId) {
     throw new AppError(403, ErrorCodes.AUTH_FORBIDDEN, 'Not your conversation');
   }
+  const room = callRoomId(conversationId, conv.call_room_epoch ?? 0);
+  let removed = false;
   try {
-    const room = callRoomId(conversationId, conv.call_room_epoch ?? 0);
-    return { removed: await getVideoProvider().removeParticipantIfSession(room, userId, sid) };
+    removed = await getVideoProvider().removeParticipantIfSession(room, userId, sid);
   } catch (err) {
     logger.warn({ err, conversationId, userId }, 'taking a member who left out of the call room failed (non-fatal)');
     return { removed: false };
   }
+  // Was that the last of the two? Then the meeting leaves the Events count now and not at its planned end (17 Dec 2026).
+  // The one who left may still be listed for a moment; a newer connection of theirs (removed: false) means they are in.
+  try {
+    const others = (await getVideoProvider().listParticipants(room)).filter((p) => !(removed && p.userId === userId));
+    if (others.length === 0) await bothLeftMeeting(conversationId);
+  } catch (err) {
+    logger.warn({ err, conversationId }, 'checking whether a call room is empty failed (non-fatal): the count waits for the planned end');
+  }
+  return { removed };
 }
 
 /** Mint a LiveKit token so this participant can join the conversation's room. */

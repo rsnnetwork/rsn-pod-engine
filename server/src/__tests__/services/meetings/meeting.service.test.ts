@@ -275,7 +275,7 @@ describe('getMeetingSummary', () => {
     expect(flat(sql)).toMatch(/FROM user_blocks ub/);
     expect(flat(sql)).toMatch(/CAST\(count\(\*\) OVER \(\) AS int\) AS upcoming_count/);
     expect(flat(sql)).toMatch(/bool_or\(m\.start_at <= \$2::timestamptz \+ INTERVAL '5 minutes'\) OVER \(\) AS live_now/);
-    expect(flat(sql)).toMatch(/m\.status = 'scheduled' AND m\.start_at \+ \(m\.duration_min \+ 30\) \* INTERVAL '1 minute' >= \$2/);
+    expect(flat(sql)).toMatch(/m\.status = 'scheduled' AND m\.both_left_at IS NULL AND m\.start_at \+ m\.duration_min \* INTERVAL '1 minute' >= \$2/);
     expect(flat(sql)).toMatch(/ORDER BY m\.start_at ASC, m\.id ASC LIMIT 1$/);
     expect(params).toEqual([A, NOW]);
     expect(summary).toEqual({

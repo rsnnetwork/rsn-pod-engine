@@ -161,8 +161,9 @@ export async function listMeetings(
 }
 
 /**
- * The count on Events: how many of the viewer's meetings are still to come, whether one can be joined
- * right now (from 5 minutes before its start), and which is next. One read: the window functions
+ * The count on Events: how many of the viewer's meetings are still to come or on now, whether one is on
+ * right now (from 5 minutes before its start), and which is next. A meeting counts until its planned end, or
+ * until both people have left it (17 Dec 2026: it stayed for the 30 minutes its room is kept open after). One read: the window functions
  * count the whole list before LIMIT takes its first row.
  */
 export async function getMeetingSummary(userId: string, now = new Date()): Promise<MeetingSummary> {
@@ -173,7 +174,7 @@ export async function getMeetingSummary(userId: string, now = new Date()): Promi
             CAST(count(*) OVER () AS int) AS upcoming_count,
             bool_or(m.start_at <= $2::timestamptz + INTERVAL '5 minutes') OVER () AS live_now
      ${VIEWERS_MEETINGS}
-       AND m.status = 'scheduled' AND ${ENDS_AT} >= $2
+       AND m.status = 'scheduled' AND m.both_left_at IS NULL AND m.start_at + m.duration_min * INTERVAL '1 minute' >= $2
      ORDER BY m.start_at ASC, m.id ASC
      LIMIT 1`,
     [userId, now],
@@ -431,4 +432,29 @@ export async function stampAttendance(client: PoolClient, meetingId: string, sid
     [meetingId],
   );
   return stamped.rows.length > 0;
+}
+
+/**
+ * The conversation's call room is empty: the meeting on now, if both people were in it, is over for the Events count
+ * until one of them comes back (backInMeeting). Both screens are told. One person trying the room alone ends nothing.
+ */
+export async function bothLeftMeeting(conversationId: string): Promise<void> {
+  const ended = await query<{ id: string; user_a_id: string; user_b_id: string }>(
+    `UPDATE meetings m SET both_left_at = NOW()
+      WHERE m.conversation_id = $1 AND m.status = 'scheduled' AND m.both_left_at IS NULL
+        AND m.joined_a_at IS NOT NULL AND m.joined_b_at IS NOT NULL
+        AND m.start_at - INTERVAL '5 minutes' <= NOW() AND ${ENDS_AT} >= NOW()
+      RETURNING m.id, m.user_a_id, m.user_b_id`,
+    [conversationId],
+  );
+  for (const m of ended.rows) await emitMeetingChanged(m.id, [m.user_a_id, m.user_b_id]);
+}
+
+/** Someone came back into a meeting both had left: it counts again. On the caller's transaction; true when it changed. */
+export async function backInMeeting(client: PoolClient, meetingId: string): Promise<boolean> {
+  const back = await client.query(
+    `UPDATE meetings SET both_left_at = NULL WHERE id = $1 AND both_left_at IS NOT NULL RETURNING id`,
+    [meetingId],
+  );
+  return back.rows.length > 0;
 }

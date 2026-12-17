@@ -122,10 +122,12 @@ describe('Join: open from 5 minutes before the start until 30 minutes after the 
 });
 
 describe('the chip on a meeting: Today, Live now, Ended or Cancelled', () => {
-  it('Live now whenever Join is open; Ended after; Cancelled whatever the time', () => {
+  it('Live now from when Join opens to the planned end; Ended after it, though Join stays open; Cancelled whatever the time', () => {
     expect(meetingChip(meeting(), START - 5 * MIN, CPH)).toBe('Live now');
     expect(meetingChip(meeting(), START + 10 * MIN, CPH)).toBe('Live now');
-    expect(meetingChip(meeting(), END + 30 * MIN, CPH)).toBe('Live now');
+    expect(meetingChip(meeting(), END, CPH)).toBe('Live now');
+    expect(meetingChip(meeting(), END + 1, CPH)).toBe('Ended');
+    expect(canJoin(meeting(), END + 1)).toBe(true);
     expect(meetingChip(meeting(), END + 30 * MIN + 1, CPH)).toBe('Ended');
     expect(meetingChip(meeting({ status: 'cancelled', phase: 'cancelled' }), START - 60 * MIN, CPH)).toBe('Cancelled');
   });
@@ -146,7 +148,8 @@ describe('the clock: a meeting\'s screens redraw at the moment it changes, not a
   it('the next change is the soonest of: Join opening, Join closing; a cancelled meeting never changes', () => {
     const later = meeting({ id: 'm-2', startAt: '2026-10-25T15:00:00.000Z' });
     expect(nextChangeAt([meeting(), later], START - 60 * MIN)).toBe(START - 5 * MIN);
-    expect(nextChangeAt([meeting(), later], START)).toBe(END + 30 * MIN + 1);
+    expect(nextChangeAt([meeting(), later], START)).toBe(END + 1);
+    expect(nextChangeAt([meeting()], END + 1)).toBe(END + 30 * MIN + 1);
     expect(nextChangeAt([meeting({ status: 'cancelled', phase: 'cancelled' })], START - 60 * MIN)).toBeNull();
     expect(nextChangeAt([], START)).toBeNull();
     // Once both have ended there is nothing left to wait for.
@@ -201,11 +204,13 @@ describe('the Events count', () => {
     expect(eventsBadge(summary({ liveNow: true }), undefined, START - 60 * MIN)).toMatchObject({ liveNow: true });
   });
 
-  it('with the next meeting\'s length known, it wakes when that meeting closes, and then the count is out of date', () => {
+  it('with the next meeting\'s length known, it wakes at its planned end, takes it off at once and asks for the count again (Shradha, 17 Dec 2026)', () => {
     const next = meeting();
-    expect(eventsBadge(summary(), next, START + 10 * MIN)).toEqual({ count: 2, liveNow: true, wakeAt: END + 30 * MIN + 1, outOfDate: false });
-    expect(eventsBadge(summary({ liveNow: true }), next, END + 31 * MIN)).toEqual({ count: 2, liveNow: false, wakeAt: null, outOfDate: true });
-    expect(eventsBadge(summary(), meeting({ status: 'cancelled', phase: 'cancelled' }), START - 60 * MIN)).toMatchObject({ liveNow: false, outOfDate: true });
+    expect(eventsBadge(summary(), next, START + 10 * MIN)).toEqual({ count: 2, liveNow: true, wakeAt: END + 1, outOfDate: false });
+    expect(eventsBadge(summary({ upcomingCount: 1, liveNow: true }), next, END)).toMatchObject({ count: 1, liveNow: true });
+    expect(eventsBadge(summary({ upcomingCount: 1, liveNow: true }), next, END + 1)).toEqual({ count: 0, liveNow: false, wakeAt: null, outOfDate: true });
+    expect(eventsBadge(summary({ liveNow: true }), next, END + 31 * MIN)).toEqual({ count: 1, liveNow: false, wakeAt: null, outOfDate: true });
+    expect(eventsBadge(summary(), meeting({ status: 'cancelled', phase: 'cancelled' }), START - 60 * MIN)).toMatchObject({ count: 1, liveNow: false, outOfDate: true });
   });
 
   it('a meeting read for an earlier "next" is not this one, and says nothing about it', () => {

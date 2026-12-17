@@ -114,11 +114,14 @@ export function startsIn(startAt: string, now: number): string {
 
 export type MeetingChip = 'Today' | 'Live now' | 'Ended' | 'Cancelled';
 
-/** Live now whenever Join is open; Today for later on the reader's own today; nothing for a later day. */
+/**
+ * Live now from when Join opens to the planned end; Ended after it, though Join stays for a late return (17 Dec 2026:
+ * "after the event was completed" it still read as on); Today for later on the reader's own today; else nothing.
+ */
 export function meetingChip(meeting: Timed, now: number, timeZone?: string): MeetingChip | null {
   const phase = meetingPhase(meeting, now);
   if (phase === 'cancelled') return 'Cancelled';
-  if (phase === 'ended') return 'Ended';
+  if (phase === 'ended' || pastEnd(meeting, now)) return 'Ended';
   if (phase === 'joinable' || phase === 'live') return 'Live now';
   const day = clockFace(Date.parse(meeting.startAt), timeZone);
   const today = clockFace(now, timeZone);
@@ -130,14 +133,18 @@ export function hasNotStarted(meeting: Pick<Timed, 'startAt'>, now: number): boo
   return now < Date.parse(meeting.startAt);
 }
 
+/** After its planned end: no longer counted on Events, though Join stays open for another 30 minutes. */
+const pastEnd = (meeting: Timed, now: number): boolean => now > endOf(meeting.startAt, meeting.durationMin);
+
 /**
- * The moments a meeting's screens change: Join opens (start − 5 min), it starts (Cancel goes) and Join closes (the
- * first instant after end + 30 min).
+ * The moments a meeting's screens change: Join opens (start − 5 min), it starts (Cancel goes), it is past its planned
+ * end and Join closes (the first instants after end and end + 30 min).
  */
 function phaseChanges(meeting: Timed): number[] {
   if (meeting.status === 'cancelled') return [];
   const start = Date.parse(meeting.startAt);
-  return [start - MEETING_JOIN_EARLY_MIN * MINUTE, start, endOf(meeting.startAt, meeting.durationMin) + MEETING_GRACE_MIN * MINUTE + 1];
+  const end = endOf(meeting.startAt, meeting.durationMin);
+  return [start - MEETING_JOIN_EARLY_MIN * MINUTE, start, end + 1, end + MEETING_GRACE_MIN * MINUTE + 1];
 }
 
 /** The soonest moment after `now` at which any of these meetings changes phase, or null when none will. */
@@ -180,7 +187,7 @@ export interface EventsBadge {
   liveNow: boolean;
   /** When the badge next changes on its own, by the clock. */
   wakeAt: number | null;
-  /** The next meeting has closed (or was cancelled) since the count was read: it needs reading again. */
+  /** The next meeting is past its end (or was cancelled) since the count was read: it needs reading again. */
   outOfDate: boolean;
 }
 
@@ -188,19 +195,17 @@ const NO_BADGE: EventsBadge = { count: 0, liveNow: false, wakeAt: null, outOfDat
 
 /**
  * The Events count and its live dot. The count is the server's; the dot follows the clock, by the next meeting's
- * own phase once its length is known (`next`, read separately), and by its start until then.
+ * own phase once its length is known (`next`, read separately), and by its start until then. A next meeting past its
+ * planned end comes off the count at once, before the server has been asked again (17 Dec 2026).
  */
 export function eventsBadge(summary: MeetingSummary | undefined, next: Meeting | undefined, now: number): EventsBadge {
   if (!summary?.next) return { ...NO_BADGE, count: summary?.upcomingCount ?? 0 };
   const count = summary.upcomingCount;
   if (next && next.id === summary.next.id) {
-    const phase = meetingPhase(next, now);
-    return {
-      count,
-      liveNow: phase === 'joinable' || phase === 'live',
-      wakeAt: nextChangeAt([next], now),
-      outOfDate: phase === 'ended' || phase === 'cancelled',
-    };
+    if (next.status === 'cancelled' || pastEnd(next, now)) {
+      return { count: Math.max(0, count - 1), liveNow: false, wakeAt: null, outOfDate: true };
+    }
+    return { count, liveNow: canJoin(next, now), wakeAt: nextChangeAt([next], now), outOfDate: false };
   }
   const opens = Date.parse(summary.next.startAt) - MEETING_JOIN_EARLY_MIN * MINUTE;
   return { count, liveNow: summary.liveNow || now >= opens, wakeAt: opens > now ? opens : null, outOfDate: false };
