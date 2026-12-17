@@ -1,7 +1,9 @@
 // ─── REASON on the home screen (17 Dec 2026): who is asked, how often, and what is wired ─────────────────────────────
-import { loadClientModule, readClientSource } from './load-client-module';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { iconStandIns, loadClientModule, readClientSource } from './load-client-module';
 
-type Answer = { notNow: number; at: number; done: boolean };
+type Answer = { notNow: number; at: number; done: boolean; gone?: boolean };
 const M = loadClientModule('features/home-screen/home-screen.ts', {}) as {
   phoneOf: (ua: string, standalone: boolean, touch?: number) => string | null;
   readAnswer: (s: string | null) => Answer; mayAsk: (a: Answer, now: number) => boolean; ASK_AGAIN_DAYS: number;
@@ -39,7 +41,47 @@ describe('how often', () => {
   });
 
   it('a damaged note reads as never asked, not as an error', () => {
-    for (const s of ['', 'null', '{', '5', '{"notNow":"x"}']) expect(M.readAnswer(s)).toEqual({ notNow: 0, at: 0, done: false });
+    for (const s of ['', 'null', '{', '5', '{"notNow":"x"}']) expect(M.readAnswer(s)).toEqual({ notNow: 0, at: 0, done: false, gone: false });
+  });
+});
+
+describe('the steps in the notifications (Shradha, 17 Dec 2026: "I pressed done and lost it just like that")', () => {
+  const load = (stored: string | null, guest = false, phone = IPHONE) => {
+    const kept: Record<string, string> = stored ? { 'rsn:home-screen': stored } : {};
+    const g = globalThis as Record<string, unknown>;
+    const before = { navigator: Object.getOwnPropertyDescriptor(g, 'navigator'), localStorage: Object.getOwnPropertyDescriptor(g, 'localStorage'), window: Object.getOwnPropertyDescriptor(g, 'window') };
+    const set = (k: string, value: unknown) => Object.defineProperty(g, k, { value, configurable: true, writable: true });
+    set('navigator', { userAgent: phone, maxTouchPoints: 5 });
+    set('window', {});
+    set('localStorage', { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; } });
+    try {
+      const Notice = loadClientModule('features/home-screen/HomeScreenNotice.tsx', {
+        'lucide-react': iconStandIns,
+        '@/stores/authStore': { useAuthStore: (pick: (s: unknown) => unknown) => pick({ user: {} }) },
+        '@/features/call/guest-routes': { isEventGuest: () => guest },
+      }).default as () => JSX.Element;
+      return renderToStaticMarkup(createElement(Notice));
+    } finally {
+      for (const [k, d] of Object.entries(before)) { if (d) Object.defineProperty(g, k, d); else delete g[k]; }
+    }
+  };
+
+  it('stay after Done, after Not now twice, and before any answer, until removed', () => {
+    for (const s of [null, '{"notNow":0,"at":1,"done":true}', '{"notNow":2,"at":1,"done":false}']) expect(load(s)).toContain('Add REASON to your home screen');
+    expect(load('{"notNow":0,"at":1,"done":true,"gone":true}')).toBe('');
+  });
+
+  it('only for members, only on a phone', () => {
+    expect(load(null, true)).toBe('');
+    expect(load(null, false, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0 Safari/537.36')).toBe('');
+  });
+
+  it('are in the bell and on the notifications page, and the sheet\'s button no longer reads as OK', () => {
+    expect(readClientSource('components/ui/NotificationBell.tsx')).toContain('<HomeScreenNotice onOpen={close} />');
+    expect(readClientSource('features/notifications/NotificationsPage.tsx')).toContain('<HomeScreenNotice />');
+    const sheet = readClientSource('features/home-screen/HomeScreenSheet.tsx');
+    expect(sheet).toContain("I've added it");
+    expect(sheet).not.toContain('>Done<');
   });
 });
 

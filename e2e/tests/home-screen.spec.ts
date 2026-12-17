@@ -98,11 +98,32 @@ test('iPhone: the three steps; Not now is asked once more two weeks later, then 
   await page.context().close();
 });
 
-test('iPhone: Done is never asked again, and Settings still shows the steps', async () => {
+test('iPhone: I\'ve added it is never asked again, and the bell, the notifications page and Settings keep the steps', async () => {
   const page = await open(ana, phone('iPhone 14'));
-  await sheet(page).getByRole('button', { name: 'Done' }).click({ timeout: 40_000 });
+  await expect(sheet(page)).toContainText('You can find this again in your notifications.', { timeout: 40_000 });
+  await sheet(page).getByRole('button', { name: "I've added it" }).click();
   await page.reload();
   await staysShut(page);
+  const notice = page.getByTestId('home-screen-notice');
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await expect(notice).toBeVisible();
+  for (const b of await notice.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${engineLabel().replace(/\W+/g, '-')}-bell.png` });
+  await notice.getByRole('button', { name: /Add REASON/ }).click();
+  await expect(sheet(page).getByRole('listitem')).toHaveCount(3);
+  await fits(page, 'from-bell');
+  await expect(notice).toHaveCount(0); // the bell's panel closed, so nothing lies over the sheet
+  await sheet(page).getByRole('button', { name: 'Not now' }).click();
+  await gotoRetry(page, `${HOME}/notifications`);
+  await notice.getByRole('button', { name: /Add REASON/ }).click({ timeout: 40_000 });
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: "I've added it" }).click();
+  await notice.getByRole('button', { name: 'Remove the home screen steps' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('notifications-empty')).toBeVisible({ timeout: 40_000 });
+  await expect(notice).toHaveCount(0);
   await gotoRetry(page, `${HOME}/settings`);
   const button = page.getByRole('button', { name: 'Add to home screen' });
   await button.scrollIntoViewIfNeeded();
@@ -152,6 +173,9 @@ test('never on a computer, from the home screen itself, on another page, or on t
   await gotoRetry(computer, `${HOME}/settings`);
   await expect(computer.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible({ timeout: 40_000 });
   await expect(computer.getByRole('heading', { name: 'REASON on your phone' })).toHaveCount(0);
+  await computer.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await expect(computer.getByTestId('bell-see-all')).toBeVisible();
+  await expect(computer.getByTestId('home-screen-notice')).toHaveCount(0);
   await computer.context().close();
 
   const installed = await open(ana, phone('iPhone 14'), '/', true);

@@ -7,7 +7,8 @@
 //   null      a computer, REASON opened from the home screen already, or another app's own browser, which cannot add it.
 //
 // What was answered is kept on the device, not on the account: it is about this phone. "Not now" is asked once more
-// after ASK_AGAIN_DAYS and then never again; Done, or adding it, is never asked again.
+// after ASK_AGAIN_DAYS and then never again; "I've added it", or adding it, is never asked again. Whatever was answered,
+// the notifications keep the steps (HomeScreenNotice) until the member removes them there.
 
 import { appleMobile, blockedBrowser } from '@/features/calendar/calendar-words';
 
@@ -30,13 +31,14 @@ export const thisPhone = (): Phone | null => phoneOf(navigator.userAgent, isStan
 
 export const ASK_AGAIN_DAYS = 14;
 const ANSWER_KEY = 'rsn:home-screen';
-interface Answer { notNow: number; at: number; done: boolean }
-const NEVER_ASKED: Answer = { notNow: 0, at: 0, done: false };
+/** `gone`: the steps were removed from the notifications. */
+interface Answer { notNow: number; at: number; done: boolean; gone: boolean }
+const NEVER_ASKED: Answer = { notNow: 0, at: 0, done: false, gone: false };
 
 export function readAnswer(stored: string | null): Answer {
   try {
     const a = JSON.parse(stored ?? '') as Partial<Answer> | null;
-    return { notNow: Number(a?.notNow) || 0, at: Number(a?.at) || 0, done: a?.done === true };
+    return { notNow: Number(a?.notNow) || 0, at: Number(a?.at) || 0, done: a?.done === true, gone: a?.gone === true };
   } catch {
     return NEVER_ASKED;
   }
@@ -56,14 +58,36 @@ export function mayAskHere(): boolean {
   }
 }
 
-export function rememberAnswer(answer: 'not-now' | 'done'): void {
+function remember(change: (before: Answer) => Partial<Answer>): void {
   try {
     const before = readAnswer(localStorage.getItem(ANSWER_KEY));
-    localStorage.setItem(ANSWER_KEY, JSON.stringify({
-      notNow: before.notNow + (answer === 'not-now' ? 1 : 0), at: Date.now(), done: before.done || answer === 'done',
-    }));
-  } catch { /* storage blocked: mayAskHere never opens the pop-up there, so there is nothing to remember */ }
+    localStorage.setItem(ANSWER_KEY, JSON.stringify({ ...before, ...change(before) }));
+  } catch { /* storage blocked: the pop-up never opens there and the notifications show no steps, so nothing to remember */ }
 }
+
+export const rememberAnswer = (answer: 'not-now' | 'done'): void => remember((before) => (
+  answer === 'done' ? { done: true, at: Date.now() } : { notNow: before.notNow + 1, at: Date.now() }
+));
+
+/** Whether the notifications show the steps here: a phone's browser, until they are removed or REASON is added. */
+export function noticeShownHere(): boolean {
+  try {
+    return thisPhone() !== null && !readAnswer(localStorage.getItem(ANSWER_KEY)).gone;
+  } catch {
+    return false;
+  }
+}
+export const removeNotice = (): void => remember(() => ({ gone: true }));
+
+// ── The one sheet (HomeScreenPrompt draws it), opened by the pop-up, the notifications and Settings ──
+
+let sheetOpen = false;
+const sheetListeners = new Set<() => void>();
+const setSheet = (open: boolean) => { sheetOpen = open; sheetListeners.forEach((l) => l()); };
+export const openHomeScreenSheet = () => setSheet(true);
+export const closeHomeScreenSheet = () => setSheet(false);
+export const isSheetOpen = () => sheetOpen;
+export const subscribeToSheet = (listener: () => void) => { sheetListeners.add(listener); return () => { sheetListeners.delete(listener); }; };
 
 // ── Android's own offer ──
 
@@ -83,7 +107,7 @@ export function listenForInstallOffer(): void {
     e.preventDefault(); // REASON asks in its own words, instead of the browser's bar.
     setOffer(e as InstallOffer);
   });
-  window.addEventListener('appinstalled', () => { rememberAnswer('done'); setOffer(null); });
+  window.addEventListener('appinstalled', () => { rememberAnswer('done'); removeNotice(); setOffer(null); });
 }
 
 export const subscribeToOffer = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };

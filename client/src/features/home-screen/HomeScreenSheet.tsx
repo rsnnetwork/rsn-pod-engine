@@ -2,7 +2,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { MoreVertical, Share, SquarePlus } from 'lucide-react';
 import Sheet from '@/features/reason/ui/Sheet';
-import { acceptOffer, hasOffer, rememberAnswer, subscribeToOffer, type Phone } from './home-screen';
+import { acceptOffer, hasOffer, noticeShownHere, rememberAnswer, subscribeToOffer, type Phone } from './home-screen';
 
 const BUTTON = 'inline-flex min-h-[44px] items-center justify-center rounded-[11px] px-4 text-[14px] font-bold disabled:opacity-60';
 const ICON = 'mx-0.5 inline h-[18px] w-[18px] align-[-4px]';
@@ -44,7 +44,7 @@ export default function HomeScreenSheet({ phone, open, onClose }: { phone: Phone
           <button type="button" onClick={() => close('not-now')} className={`${BUTTON} border border-reason-line bg-white text-reason-ink`}>Not now</button>
           {oneTap || adding
             ? <button type="button" onClick={() => void add()} disabled={adding} className={`${BUTTON} bg-reason-red text-white`}>{adding ? 'Adding…' : 'Add to home screen'}</button>
-            : <button type="button" onClick={() => close('done')} className={`${BUTTON} bg-reason-red text-white`}>Done</button>}
+            : <button type="button" onClick={() => close('done')} className={`${BUTTON} bg-reason-red text-white`}>I've added it</button>}
         </>
       }
     >
@@ -63,6 +63,7 @@ export default function HomeScreenSheet({ phone, open, onClose }: { phone: Phone
         </ol>
       )}
       {phone === 'iphone' && <p className="pb-2 text-[13px] leading-relaxed text-[#646a77]">The first time you open it there, sign in again with the code we email you.</p>}
+      {noticeShownHere() && <p className="pb-2 text-[13px] leading-relaxed text-[#646a77]">You can find this again in your notifications.</p>}
     </Sheet>
   );
 }

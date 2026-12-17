@@ -3,6 +3,7 @@ import { Bell, Check, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { E } from '@/realtime/entities';
 import { useAuthStore } from '@/stores/authStore';
+import HomeScreenNotice from '@/features/home-screen/HomeScreenNotice';
 import NotificationItem from './NotificationItem';
 import { useNotificationActions } from './useNotificationActions';
 import {
@@ -70,6 +71,7 @@ export default function NotificationsPage() {
         </div>
       )}
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <HomeScreenNotice />
         {list.isPending && !list.isError && <PageSkeleton />}
         {list.isError && !list.data && (
           <div role="alert" className="flex flex-col items-center gap-3 px-4 py-10 text-center">

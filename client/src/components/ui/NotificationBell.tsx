@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { getSocket } from '@/lib/socket';
 import { E } from '@/realtime/entities';
 import api from '@/lib/api';
+import HomeScreenNotice from '@/features/home-screen/HomeScreenNotice';
 import NotificationItem from '@/features/notifications/NotificationItem';
 import { useNotificationActions } from '@/features/notifications/useNotificationActions';
 import { NOTIFICATIONS_KEY, type NotificationList } from '@/features/notifications/notification-logic';
@@ -129,6 +130,7 @@ export default function NotificationBell() {
 
           {/* List: up to 20rem, and smaller when the panel is capped, scrolling inside what is left */}
           <div className="min-h-0 flex-1 overflow-y-auto max-h-80">
+            <HomeScreenNotice onOpen={close} />
             {isPending && !isError && (
               <p className="text-sm text-gray-500 text-center py-6">Loading...</p>
             )}
