@@ -226,28 +226,21 @@ for (const width of DEVICE ? [null] : ROOM_WIDTHS) {
   });
 }
 
-test('a block made during the call: the next line is refused in the server\'s words and nothing is sent', async () => {
+// Since 12 Nov 2026 a block ends the call for both at once (98b782da), so there is no next line to refuse.
+test('a block made during the call ends it: back in the conversation, told so, and no message was written', async () => {
   test.setTimeout(90_000);
   const page = await open(ana, `/meet/${convId}?kind=video`, DEVICE ? null : 390);
   await inRoom(page);
   await page.getByTestId('call-chat-toggle').click();
-  const panel = page.getByTestId('call-chat-panel');
-  await expect(panel.getByText('Coffee about your seed round?')).toBeVisible({ timeout: 20_000 });
-  const before = Number((await pool.query<{ n: string }>('SELECT count(*) AS n FROM direct_messages WHERE conversation_id = $1', [convId])).rows[0].n);
+  await expect(page.getByTestId('call-chat-panel').getByText('Coffee about your seed round?')).toBeVisible({ timeout: 20_000 });
+  const count = async () => Number((await pool.query<{ n: string }>('SELECT count(*) AS n FROM direct_messages WHERE conversation_id = $1', [convId])).rows[0].n);
+  const before = await count();
 
   const blocked = await api(bo, 'POST', `/users/${ana.id}/block`, {});
   expect(blocked.status, blocked.text).toBeLessThan(300);
-  const refused = `Still there? ${RUN}`;
-  await panel.getByLabel('Message').fill(refused);
-  await panel.getByRole('button', { name: 'Send' }).click();
-  const alert = panel.getByRole('alert');
-  await expect(alert).toBeVisible({ timeout: 15_000 });
-  await expect(alert).toHaveText(/no longer|cannot|can't/i);
-  await expect(alert).not.toHaveText(/\b(403|Forbidden|Error)\b/);
-  // What was typed is kept, and no message was written.
-  await expect(panel.getByLabel('Message')).toHaveValue(refused);
-  const after = Number((await pool.query<{ n: string }>('SELECT count(*) AS n FROM direct_messages WHERE conversation_id = $1', [convId])).rows[0].n);
-  expect(after).toBe(before);
+  await expect(page.getByText('The call has ended.')).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`/messages/${convId}`), { timeout: 20_000 });
+  expect(await count()).toBe(before);
   await api(bo, 'DELETE', `/users/${ana.id}/block`);
 });
 

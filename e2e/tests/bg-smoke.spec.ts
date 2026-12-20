@@ -164,6 +164,10 @@ test('real browser: blur applies, survives 1 min in main room, persists into bre
   await expect(bgBtn, 'BG button should appear (browser supports the processor)').toBeVisible({ timeout: 20_000 });
   console.log('  BG button present → capability gate passed');
 
+  // The event first asks what brings the person here, over the room: closed as a person would.
+  const skip = page.getByRole('button', { name: 'Skip', exact: true });
+  if (await skip.waitFor({ timeout: 5_000 }).then(() => true, () => false)) await skip.click();
+
   // Apply blur.
   await bgBtn.click();
   const dialog = page.getByRole('dialog', { name: 'Choose background' });

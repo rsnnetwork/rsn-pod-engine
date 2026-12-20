@@ -18,7 +18,7 @@
 
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import {
-  APP, ROOMS, ROOM_SKIP, RUN, api, bellCount, skipStep, cleanupRun, conversationOf, expectNotReloaded, firstName, gotoRetry, launch,
+  APP, SERVER, ROOMS, ROOM_SKIP, RUN, api, bellCount, skipStep, cleanupRun, conversationOf, expectNotReloaded, firstName, gotoRetry, launch,
   markNotReloaded, noSidewaysScroll, openAs, pool, shot, tall, throwaway, where, type TestUser,
 } from '../helpers/sweep';
 import { expectReachable, tapReachable } from '../helpers/viewport-fit';
@@ -232,6 +232,11 @@ test('Script B: a request becomes a booked meeting both find under Events; both 
   });
 
   await test.step('05 a meeting booked next and cancelled by Pia reads Cancelled on Ole\'s open page without a reload', async () => {
+    // A member has 240 requests a minute, and this script opens pages faster than any person: wait for a fresh allowance.
+    await expect.poll(async () => {
+      const left = await Promise.all([pia, ole].map(async (u) => Number((await fetch(`${SERVER}/api/meetings/summary`, { headers: { Authorization: `Bearer ${u.accessToken}` } })).headers.get('ratelimit-remaining') ?? 240)));
+      return Math.min(...left);
+    }, { timeout: 70_000, intervals: [3_000], message: 'a fresh minute of requests for both' }).toBeGreaterThan(150);
     const next = futureSlot(5, 15);
     for (const u of [pia, ole]) expect((await api(u, 'PUT', `/dm/conversations/${conv}/scheduling/availability`, { windows: [next] })).status).toBe(200);
     const booked = await api(pia, 'POST', `/dm/conversations/${conv}/scheduling/confirm`, { window: next, durationMin: 30, type: 'video' });
