@@ -13,7 +13,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LiveKitRoom, RoomAudioRenderer, ParticipantTile, ControlBar, useTracks, useRoomContext, type TrackReference } from '@livekit/components-react';
+import { LiveKitRoom, MediaDeviceMenu, RoomAudioRenderer, ParticipantTile, StartMediaButton, TrackToggle, useTracks, useRoomContext, type TrackReference } from '@livekit/components-react';
+import { supportsScreenSharing } from '@livekit/components-core';
 import '@livekit/components-styles';
 import { DisconnectReason, RoomEvent, Track } from 'livekit-client';
 import { ArrowLeft, CalendarClock, Loader2, Maximize2, MessageSquare, Minimize2, PhoneOff } from 'lucide-react';
@@ -31,6 +32,8 @@ import { schedulingKey, type Scheduling } from './scheduling-types';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
 import CallChatPanel from '@/features/meet/CallChatPanel';
+import { BackgroundButton, CallCamera, CallCameraButton } from '@/features/meet/CallCamera';
+import { CallReactionsProvider, ReactButton, TileReaction } from '@/features/meet/CallReactions';
 import { newestAt, unreadFrom } from '@/features/meet/call-chat';
 import { useThreadMessages } from './thread/useThreadMessages';
 import { useConversationPartner, type ConversationPartner } from './thread/useConversationPartner';
@@ -89,6 +92,7 @@ function CallStage() {
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg">
           <ParticipantTile trackRef={focused} className="h-full w-full" />
+          {focused.source === Track.Source.Camera && <TileReaction identity={focused.participant.identity} />}
           <button
             onClick={() => setFocusedId(null)}
             className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-black/70"
@@ -109,6 +113,7 @@ function CallStage() {
                 aria-label="Maximize this view"
               >
                 <ParticipantTile trackRef={t} className="h-full w-full" />
+                {t.source === Track.Source.Camera && <TileReaction identity={t.participant.identity} small />}
               </button>
             ))}
           </div>
@@ -123,6 +128,7 @@ function CallStage() {
         {tracks.map((t) => (
           <div key={trackId(t)} className="relative min-h-0 overflow-hidden rounded-lg">
             <ParticipantTile trackRef={t} className="h-full w-full" />
+            {t.source === Track.Source.Camera && <TileReaction identity={t.participant.identity} />}
             <button
               onClick={() => setFocusedId(trackId(t))}
               className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-black/70"
@@ -214,6 +220,11 @@ function RecheckOnReconnect({ recheck }: { recheck: () => unknown }) {
   }, [room, recheck]);
   return null;
 }
+
+/** The top bar's buttons: an icon on a phone, with its word from 768px. */
+const TOOL = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white disabled:opacity-50';
+
+const SHARE_OPTIONS = { audio: true, selfBrowserSurface: 'include' } as const;
 
 /** What the thread says when the call's room was closed under both people. */
 export const CALL_ENDED = 'The call has ended.';
@@ -496,47 +507,12 @@ function CallRoom({ conversationId, kind, live, leaveRoom, onRoomClosed, leaving
       data-lk-theme="default"
       style={{ paddingTop: 'env(safe-area-inset-top)' }}
     >
-      {/* Slim top bar — leave affordance + what kind of call this is, and the chat. */}
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4">
-        <button
-          onClick={leaveRoom}
-          disabled={leaving}
-          aria-busy={leaving}
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-70"
-          aria-label="Leave call and go back to chat"
-        >
-          {leaving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <ArrowLeft className="h-5 w-5" />}
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">{kind === 'audio' ? 'Audio call' : 'Video call'}</p>
-          <p className="text-[11px] text-white/50">Connected on REASON</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setChatOpen((v) => !v)}
-          aria-pressed={chatOpen}
-          aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
-          data-testid="call-chat-toggle"
-          className={`relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium ${chatOpen ? 'bg-white text-gray-900' : 'text-white/85 hover:bg-white/10 hover:text-white'}`}
-        >
-          <MessageSquare className="h-5 w-5" aria-hidden="true" />
-          <span className="hidden min-[400px]:inline">Chat</span>
-          {unread > 0 && (
-            <span
-              data-testid="call-chat-unread"
-              className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rsn-red px-1 text-[11px] font-bold leading-none text-white"
-            >
-              {unread > 9 ? '9+' : unread}
-            </span>
-          )}
-        </button>
-      </div>
-
       <LiveKitRoom
         token={live.token}
         serverUrl={live.url}
         connect
-        video={kind === 'video'}
+        // The camera is put in the room by CallCamera, with the person's background on it.
+        video={false}
         audio
         onDisconnected={(reason) => {
           // The room was closed under both people (a block during the call, 11 Nov 2026): said calmly on the thread,
@@ -559,44 +535,98 @@ function CallRoom({ conversationId, kind, live, leaveRoom, onRoomClosed, leaving
         }}
         style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: 'transparent' }}
       >
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <CallStage />
-            <CallEndWatcher conversationId={conversationId} onLeave={leaveRoom} leaving={leaving} depart={departRef} />
-            <PartnerSeen onSeen={onPartnerSeen} probe={partnerProbe} />
-            <RecheckOnReconnect recheck={recheckPermission} />
-            <div className={`shrink-0 pb-[env(safe-area-inset-bottom)] ${chatOpen ? 'max-sm:pb-0' : ''}`}>
-              {/* LiveKit's own Leave disconnects the room itself, before any goodbye can be said (fix round 1), so the
-                  bar's red hang-up is ours: the person leaving, like the top bar's button and the notice's Leave. */}
-              <div className="lk-control-bar">
-                <ControlBar variation="minimal" controls={{ leave: false }} className="!border-t-0 !p-0" />
-                <button
-                  type="button"
-                  onClick={leaveRoom}
-                  disabled={leaving}
-                  aria-busy={leaving}
-                  aria-label="Leave call"
-                  title="Leave call"
-                  data-testid="call-hang-up"
-                  className="lk-disconnect-button min-h-[44px] min-w-[44px]"
-                >
-                  {leaving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <PhoneOff className="h-5 w-5" aria-hidden="true" />}
-                </button>
-              </div>
+        <CallReactionsProvider>
+          {/* Slim top bar — leave affordance + what kind of call this is, then background, reactions and the chat.
+              Inside the room since 20 Dec 2026: the first two need it. */}
+          <div className="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4">
+            <button
+              onClick={leaveRoom}
+              disabled={leaving}
+              aria-busy={leaving}
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-70"
+              aria-label="Leave call and go back to chat"
+            >
+              {leaving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <ArrowLeft className="h-5 w-5" />}
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{kind === 'audio' ? 'Audio call' : 'Video call'}</p>
+              <p className="text-[11px] text-white/50">Connected on REASON</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <BackgroundButton className={TOOL} />
+              <ReactButton className={TOOL} />
+              <button
+                type="button"
+                onClick={() => setChatOpen((v) => !v)}
+                aria-pressed={chatOpen}
+                aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
+                data-testid="call-chat-toggle"
+                className={`relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium ${chatOpen ? 'bg-white text-gray-900' : 'text-white/85 hover:bg-white/10 hover:text-white'}`}
+              >
+                <MessageSquare className="h-5 w-5" aria-hidden="true" />
+                <span className="hidden md:inline">Chat</span>
+                {unread > 0 && (
+                  <span
+                    data-testid="call-chat-unread"
+                    className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rsn-red px-1 text-[11px] font-bold leading-none text-white"
+                  >
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
-          <aside className={`h-[45dvh] shrink-0 sm:h-auto sm:w-80 ${chatOpen ? 'flex flex-col' : 'hidden'}`} aria-label="Chat panel">
-            {/* Keyed by the conversation, like the Messages box (11 Nov 2026): a draft never moves to another call's chat. */}
-            <CallChatPanel
-              key={conversationId}
-              conversationId={conversationId}
-              open={chatOpen}
-              onClose={() => setChatOpen(false)}
-              partner={partner}
-              myUserId={myUserId}
-            />
-          </aside>
-        </div>
+
+          <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+              <CallStage />
+              <CallEndWatcher conversationId={conversationId} onLeave={leaveRoom} leaving={leaving} depart={departRef} />
+              <PartnerSeen onSeen={onPartnerSeen} probe={partnerProbe} />
+              <RecheckOnReconnect recheck={recheckPermission} />
+              <div className={`shrink-0 pb-[env(safe-area-inset-bottom)] ${chatOpen ? 'max-sm:pb-0' : ''}`}>
+                {/* LiveKit's own controls, without its Leave (it disconnects the room itself, before any goodbye can be
+                    said, fix round 1) and without its camera button (it would open a second camera, with no background). */}
+                <div className="lk-control-bar [&_.lk-button-group>.lk-button]:min-h-[44px] [&>.lk-button]:min-h-[44px] [&_.lk-button-group-menu>.lk-button]:min-h-[44px]">
+                  <div className="lk-button-group">
+                    <TrackToggle source={Track.Source.Microphone} aria-label="Microphone" title="Microphone" />
+                    <div className="lk-button-group-menu">
+                      <MediaDeviceMenu kind="audioinput" aria-label="Choose a microphone" />
+                    </div>
+                  </div>
+                  <CallCameraButton />
+                  {supportsScreenSharing() && (
+                    <TrackToggle source={Track.Source.ScreenShare} captureOptions={SHARE_OPTIONS} aria-label="Share your screen" title="Share your screen" />
+                  )}
+                  <StartMediaButton />
+                  <button
+                    type="button"
+                    onClick={leaveRoom}
+                    disabled={leaving}
+                    aria-busy={leaving}
+                    aria-label="Leave call"
+                    title="Leave call"
+                    data-testid="call-hang-up"
+                    className="lk-disconnect-button min-h-[44px] min-w-[44px]"
+                  >
+                    {leaving ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <PhoneOff className="h-5 w-5" aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <aside className={`h-[45dvh] shrink-0 sm:h-auto sm:w-80 ${chatOpen ? 'flex flex-col' : 'hidden'}`} aria-label="Chat panel">
+              {/* Keyed by the conversation, like the Messages box (11 Nov 2026): a draft never moves to another call's chat. */}
+              <CallChatPanel
+                key={conversationId}
+                conversationId={conversationId}
+                open={chatOpen}
+                onClose={() => setChatOpen(false)}
+                partner={partner}
+                myUserId={myUserId}
+              />
+            </aside>
+          </div>
+        </CallReactionsProvider>
+        <CallCamera autoStart={kind === 'video'} />
         <RoomAudioRenderer />
       </LiveKitRoom>
     </div>

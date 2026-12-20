@@ -2,21 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { getSocket } from '@/lib/socket';
 import { useSessionStore, useInRoomParticipants } from '@/stores/sessionStore';
 import { useAuthStore } from '@/stores/authStore';
-import { Hand, Heart, ThumbsUp } from 'lucide-react';
+import { REACTIONS, reactionOf } from '@/lib/reactions';
 import { liveRoleFactsFor, liveRolesOf } from './liveRoles';
-
-const REACTIONS = [
-  { type: 'raise_hand', icon: Hand, label: 'Raise Hand', emoji: '✋' },
-  { type: 'heart', icon: Heart, label: 'Heart', emoji: '❤️' },
-  { type: 'clap', icon: null, label: 'Clap', emoji: '👏' },
-  { type: 'thumbs_up', icon: ThumbsUp, label: 'Thumbs Up', emoji: '👍' },
-  { type: 'fire', icon: null, label: 'Fire', emoji: '🔥' },
-  { type: 'laugh', icon: null, label: 'Laugh', emoji: '😂' },
-  { type: 'surprise', icon: null, label: 'Wow', emoji: '😮' },
-  { type: 'wave', icon: null, label: 'Wave', emoji: '👋' },
-  { type: 'party', icon: null, label: 'Party', emoji: '🎉' },
-  { type: 'hundred', icon: null, label: '100', emoji: '💯' },
-] as const;
 
 interface FloatingReaction {
   id: string;
@@ -60,7 +47,7 @@ export default function ReactionBar({ sessionId }: { sessionId: string }) {
     if (!socket) return;
 
     const handler = (data: { userId: string; displayName: string; type: string; timestamp: string }) => {
-      const reaction = REACTIONS.find(r => r.type === data.type);
+      const reaction = reactionOf(data.type);
       if (!reaction) return;
 
       // Bug 10 (April 19) — Meet/Zoom-style: anchor reaction to the

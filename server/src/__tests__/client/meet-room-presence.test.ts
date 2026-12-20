@@ -580,8 +580,8 @@ describe('MeetPage, read from source', () => {
   // own Leave is off; the red hang-up in the bar is ours, and it is the person leaving like every other leave.
   it('the bottom bar\'s hang-up is ours: LiveKit\'s own Leave is off, and ours leaves the room the same way', () => {
     const src = meetPage();
-    expect(src.match(/<ControlBar\b/g)).toHaveLength(1);
-    expect(src).toMatch(/<ControlBar variation="minimal" controls=\{\{ leave: false \}\}/);
+    // 20 Dec 2026: LiveKit's whole bar is gone (its camera button would open a second camera); its pieces are placed by hand.
+    expect(src).not.toMatch(/<ControlBar\b/);
     expect(src).not.toMatch(/DisconnectButton|useDisconnectButton|\.disconnect\(/);
     const hangUp = src.slice(src.indexOf('data-testid="call-hang-up"') - 400, src.indexOf('data-testid="call-hang-up"') + 400);
     expect(hangUp).toMatch(/onClick=\{leaveRoom\}\s*disabled=\{leaving\}\s*aria-busy=\{leaving\}/);

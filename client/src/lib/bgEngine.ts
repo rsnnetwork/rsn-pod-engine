@@ -8,7 +8,7 @@
 //   â€¢ every apply after the first is a switchTo() (measured 244â€“409ms)
 // Serialization / latest-wins / watchdog semantics live in bgEngineCore (pure,
 // unit-tested); this shell binds them to livekit-client + track-processors.
-import { createLocalVideoTrack, LocalVideoTrack, TrackEvent } from 'livekit-client';
+import { createLocalVideoTrack, LocalVideoTrack, TrackEvent, VideoPresets } from 'livekit-client';
 import {
   BG_BLUR_RADIUS,
   BG_CAPTURE_RESOLUTION,
@@ -86,6 +86,10 @@ class BgEngine {
   private stallTimer: ReturnType<typeof setInterval> | null = null;
   private customUrl: string | null = null; // live object URL for the IDB upload
   private destroyed = false;
+  // 20 Dec 2026, 1:1 meetings: capture at full quality until a background is used (preferFullCapture).
+  private fullCapture = false;
+  private capturedFull = false;
+  private savedApply: Promise<unknown> = Promise.resolve();
   private lastDegradeToastAt = 0; // Bugâ‘¢ â€” debounce the auto-disable toast
 
   constructor() {
@@ -157,6 +161,28 @@ class BgEngine {
 
   // â”€â”€ camera track (one per event) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+  /** A 1:1 meeting has one picture to send, so with no background it goes out at the camera's full quality, as it did
+   *  before meetings used this engine. Events keep the smaller capture. Called before the first ensureTrack. */
+  preferFullCapture(): void { this.fullCapture = true; }
+
+  /** Resolves once the remembered background is on the new camera track, or after `ms`. A 1:1 meeting waits for it
+   *  before sending the picture, so someone who chose blur is not first seen without it. */
+  async savedBackgroundReady(ms: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.savedApply.catch(() => undefined), // a background that failed leaves the plain camera, as apply() says
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }),
+    ]);
+    clearTimeout(timer);
+  }
+
+  private backgroundCapture() {
+    return {
+      ...BG_CAPTURE_RESOLUTION,
+      frameRate: this.profile.maxFps * 2, // capture headroom; segmentation is fps-capped separately
+    };
+  }
+
   /** Create (once) and return the event camera track. The saved background is
    *  applied CONCURRENTLY â€” publish immediately; the processed output replaces
    *  the sender's track the moment it attaches.
@@ -178,18 +204,22 @@ class BgEngine {
     if (!this.trackPromise) {
       this.trackPromise = (async () => {
         try {
+          const full = this.fullCapture && applySaved && (loadBgPreference()?.mode ?? 'disabled') === 'disabled';
           const track = await createLocalVideoTrack({
-            resolution: {
-              ...BG_CAPTURE_RESOLUTION,
-              frameRate: this.profile.maxFps * 2, // capture headroom; segmentation is fps-capped separately
-            },
+            resolution: full ? VideoPresets.h720.resolution : this.backgroundCapture(),
           });
+          // The person left while the camera was still opening: let it go, or its light stays on.
+          if (this.destroyed) {
+            track.stop();
+            return null;
+          }
+          this.capturedFull = full;
           this.track = track;
           this.watchCapture(track);
           if (applySaved) {
             const pref = loadBgPreference();
             if (pref && pref.mode !== 'disabled' && (await isBackgroundSupported())) {
-              void this.apply(pref); // fire-and-forget â€” never blocks publish
+              this.savedApply = this.apply(pref); // fire-and-forget â€” never blocks publish
             }
           }
           return track;
@@ -325,11 +355,21 @@ class BgEngine {
       : pref.mode === 'disabled'
         ? mod.BackgroundProcessor({ mode: 'disabled', maxFps: this.profile.maxFps, assetPaths, onFrameProcessed })
         : createBackgroundProcessor(mod, { pref, maxFps: this.profile.maxFps, assetPaths, onFrameProcessed });
+    await this.useBackgroundCapture(track);
     await track.setProcessor(proc);
     this.processor = proc;
     this.startStallWatchdog();
     bgDebug('pipeline built', pref.mode, 'maxFps', this.profile.maxFps,
       useNoFlash ? 'noflash' : 'stock', this.modernApi ? 'modern' : 'fallback');
+  }
+
+  /** Segmenting every full-size frame is more than many devices can do, so the first background of a full-quality
+   *  meeting moves the same camera to the size and rate the events segment at. */
+  private async useBackgroundCapture(track: LocalVideoTrack): Promise<void> {
+    if (!this.capturedFull || track.isMuted) return;
+    const deviceId = await track.getDeviceId(false);
+    await track.restartTrack({ resolution: this.backgroundCapture(), ...(deviceId ? { deviceId: { ideal: deviceId } } : {}) });
+    this.capturedFull = false;
   }
 
   /** Build a BackgroundProcessorWrapper around the vendored confidence-mask
@@ -402,7 +442,7 @@ class BgEngine {
       this.lastDegradeToastAt = now;
       try {
         useToastStore.getState().addToast(
-          "Background turned off â€” your device couldn't keep up. Tap BG to try again.",
+          "Background turned off â€” your device couldn't keep up. You can choose it again.",
           'info',
         );
       } catch { /* store unavailable â€” panel notice still covers it */ }

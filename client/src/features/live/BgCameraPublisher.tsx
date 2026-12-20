@@ -48,14 +48,16 @@ const PUBLISH_RETRY_MS = [1500, 3000, 5000, 8000];
 /**
  * Publish the event camera track into `room`. Resolves true once this room
  * carries the engine track (already ours counts). `forceOn` ignores the saved
- * camera-off preference (the user just asked for the camera).
+ * camera-off preference (the user just asked for the camera). `keepMute` leaves
+ * the camera as it is, on or off (a 1:1 meeting putting it back after a
+ * reconnect), and wins over `forceOn`.
  * On final failure the track is muted: the camera light must never stay on
  * behind a tile that says off.
  */
 export async function publishEngineCamera(
   room: Room,
   isCancelled: () => boolean = () => false,
-  opts: { forceOn?: boolean } = {},
+  opts: { forceOn?: boolean; keepMute?: boolean } = {},
 ): Promise<boolean> {
   const engine = getBgEngine();
   const track = await engine.ensureTrack();
@@ -72,7 +74,7 @@ export async function publishEngineCamera(
   if (isCancelled()) return false;
   // Restore the camera preference BEFORE publish so a camera-off user never
   // flashes video into the room (FIX 15D semantics, now engine-owned).
-  const wantCam = opts.forceOn || sessionStorage.getItem('rsn_cam') !== 'false';
+  const wantCam = opts.keepMute ? !track.isMuted : opts.forceOn || sessionStorage.getItem('rsn_cam') !== 'false';
   if (!wantCam && !track.isMuted) await track.mute().catch(() => {});
   if (wantCam && track.isMuted) await track.unmute().catch(() => {});
   // Publishing the camera is THE critical path of the whole video UX — a
@@ -135,6 +137,13 @@ export function BgCameraPublisher() {
     };
   }, [room, connectionState]);
 
+  useHealCameraOnReturn(room, connectionState);
+
+  return null;
+}
+
+/** Put a camera the phone ended back into the room when the person returns to the page. */
+export function useHealCameraOnReturn(room: Room, connectionState: ConnectionState): void {
   // #5 (3 Jul, Stefan iOS) — iOS Safari suspends and ENDS the camera track when
   // a native file picker (background upload) or the lock screen takes over. On
   // return the track is dead but still "published", so the normal publish
@@ -173,6 +182,4 @@ export function BgCameraPublisher() {
       window.removeEventListener('pageshow', healCameraOnReturn);
     };
   }, [room, connectionState]);
-
-  return null;
 }
