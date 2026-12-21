@@ -1353,3 +1353,9 @@ export const emailUnsubscribeLimiter = oneBucketLimit('email-unsubscribe', 10 * 
 export const digestSampleLimiter = oneBucketLimit('digest-sample', 60 * 60 * 1000, 6);
 // Open meeting times (14 Dec 2026): read when Edit profile opens and saved now and then; 30 a minute per member.
 export const openTimesLimiter = oneBucketLimit('open-times', 60 * 1000, 30);
+// The staff People workspace (21 Dec 2026): reads while working down a list, and saves; and the member answering what staff
+// prepared, corrected or suggested.
+export const staffPeopleReadLimiter = oneBucketLimit('staff-people-read', 60 * 1000, 180);
+export const staffPeopleWriteLimiter = oneBucketLimit('staff-people-write', 60 * 1000, 60);
+export const myProfileReviewReadLimiter = oneBucketLimit('my-profile-review-read', 60 * 1000, 120);
+export const myProfileReviewWriteLimiter = oneBucketLimit('my-profile-review-write', 60 * 1000, 30);

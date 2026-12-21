@@ -80,6 +80,8 @@ export const ErrorCodes = {
   CIRCLE_REQUEST_REFUSED: 'CIRCLE_REQUEST_REFUSED',  // 409; too many asks waiting, the same name waiting, or a name a circle has
   WALL_PINS_FULL: 'WALL_PINS_FULL',    // 409; a wall already has its most pinned posts (WALL_PINNED_MAX): unpin one first
   WALL_EDIT_CONFLICT: 'WALL_EDIT_CONFLICT',  // 409; the post or comment was edited elsewhere since the editor opened it
+  PROFILE_CHANGED_SINCE_SEEN: 'PROFILE_CHANGED_SINCE_SEEN',  // 409; a person's details changed since the page read them; details.conflicts
+  POSSIBLE_DUPLICATE: 'POSSIBLE_DUPLICATE',  // 409; a prepared profile may be someone already here; details.duplicates
   POD_MEMBER_NOT_FOUND: 'POD_MEMBER_NOT_FOUND',
   POD_UNAUTHORIZED: 'POD_UNAUTHORIZED',
 

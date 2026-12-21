@@ -26,6 +26,7 @@ import { errorMessage, fetchMyCard, reasonKeys } from '../api';
 import ProfileEntities from '../entities/ProfileEntities';
 import BannerEditor from './BannerEditor';
 import ShareProfileCard from './ShareProfileCard';
+import FromTheTeam from '@/features/staff-people/member/FromTheTeam';
 import { PREVIEW_TO } from './share-text';
 import {
   CONNECT_LINKEDIN_TO, EDIT_ANSWERS_TO, EDIT_PROFILE_TO, LINKEDIN_PROMPT, linkedinPrompt, privateRows, youCanBring,
@@ -82,6 +83,7 @@ export default function YourProfilePage() {
       <OnboardingWelcomeModal />
       <BannerEditor bannerUrl={card.data.bannerUrl} />
       <PictureEditor {...photo.editor} />
+      <FromTheTeam />
 
       <HeroFrame
         fit="shell"

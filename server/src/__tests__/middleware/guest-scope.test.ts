@@ -21,7 +21,7 @@ const EVENT = '9e570000-0000-4000-8000-0000000000e1';
 
 jest.mock('../../config', () => ({
   default: {
-    jwtSecret: 'guest-scope-test-secret', clientUrl: 'https://app.rsn.network', env: 'test', isTest: true,
+    jwtSecret: 'guest-scope-test-secret', clientUrl: 'https://app.rsn.network', env: 'test', isTest: true, staffProfiles: true,
     rateLimitWindowMs: 60_000, rateLimitMaxRequests: 100_000,
   },
   __esModule: true,
@@ -90,6 +90,8 @@ import agentRoutes from '../../routes/agents';
 import meetingRoutes from '../../routes/meeting';
 import meetingsRoutes from '../../routes/meetings';
 import openTimesRoutes from '../../routes/open-times';
+import staffPeopleRoutes from '../../routes/staff-people';
+import myProfileReviewRoutes from '../../routes/my-profile-review';
 import callsRoutes from '../../routes/calls';
 import circleRoutes from '../../routes/circles';
 import circleRequestRoutes from '../../routes/circle-requests';
@@ -148,6 +150,8 @@ const MOUNTS: Array<[string, express.Router]> = [
   ['/api/sessions', eventImageRoutes],
   ['/api/sessions', eventReportRoutes],
   ['/api/join-requests', joinRequestRoutes],
+  ['/api/admin/people', staffPeopleRoutes],
+  ['/api/me', myProfileReviewRoutes],
   ['/api/admin', adminRoutes],
   ['/api/admin', adminInspectRoutes],
   ['/api/admin', adminFeedbackRoutes],
@@ -223,6 +227,9 @@ const MEMBER_ONLY: Array<[Verb, string]> = [
   // 14 Dec 2026: open meeting times are a member's, as meetings are.
   ['get', '/api/open-times/me'],
   ['put', '/api/open-times/me'],
+  ['get', '/api/me/prepared-profile'],
+  ['get', '/api/me/profile-changes'],
+  ['get', '/api/admin/people'],
   ['post', `/api/calls/user/${OTHER}`],
   ['get', '/api/users/search?q=claus'],
   ['get', '/api/users/find?q=claus'],

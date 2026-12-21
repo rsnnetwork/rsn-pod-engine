@@ -33,6 +33,7 @@ export interface CalendarBusy {
 /** GET /api/public/config: what this server has switched on, for the client to show or hide. */
 export interface PublicConfig {
   calendar: { enabled: boolean; providers: CalendarProvider[] };
+  staffProfiles: boolean;
 }
 
 /** DELETE /api/calendar/connections/:provider. */

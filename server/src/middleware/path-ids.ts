@@ -21,6 +21,8 @@ export const PATH_REFUSALS = {
   event: "We couldn't find that event.",
   post: "We couldn't find that post.",
   comment: "We couldn't find that comment.",
+  preparedProfile: "We couldn't find that prepared profile.",
+  profileChange: 'This is no longer waiting for you.',
 } as const;
 
 /** Check one part of the path, refusing with `sentence`; the path's other parts are kept as they are. */

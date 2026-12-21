@@ -17,7 +17,7 @@ const JWT_SECRET = 'test-jwt-secret';
 const KEY_B64 = randomBytes(32).toString('base64');
 const mockConfig: Record<string, unknown> = {};
 const baseConfig = {
-  jwtSecret: JWT_SECRET, env: 'test', isDev: false, isProd: false, isTest: true,
+  jwtSecret: JWT_SECRET, env: 'test', isDev: false, isProd: false, isTest: true, staffProfiles: false,
   rateLimitWindowMs: 60000, rateLimitMaxRequests: 1000,
   apiBaseUrl: 'https://api.example.test', clientUrl: 'https://app.rsn.network',
   calendarSync: 'on', calendarTokenKey: KEY_B64, calendarRedirectBase: '',
@@ -281,7 +281,7 @@ describe('switched off: no calendar anywhere', () => {
       expect(res.body).toEqual({ success: false, error: { code: 'NOT_FOUND', message: `Route ${method.toUpperCase()} ${pathOnly} not found` } });
     }
     const cfg = await request(app).get('/api/public/config');
-    expect(cfg.body).toEqual({ success: true, data: { calendar: { enabled: false, providers: [] } } });
+    expect(cfg.body).toEqual({ success: true, data: { calendar: { enabled: false, providers: [] }, staffProfiles: false } });
     // Disconnecting is never switched off (S8 review M5): with nothing connected it simply says so.
     expect((await request(app).delete('/api/calendar/connections/google').set(as(ME))).body).toEqual({ success: true, data: { disconnected: true, revokedAtProvider: false } });
     expect((await request(app).delete('/api/calendar/connections/google')).status).toBe(401);
@@ -311,9 +311,9 @@ describe('switched off: no calendar anywhere', () => {
   });
 
   it('says on, and which providers, once the switch, the key and a provider are all there', async () => {
-    expect((await request(app).get('/api/public/config')).body.data).toEqual({ calendar: { enabled: true, providers: ['google', 'microsoft'] } });
+    expect((await request(app).get('/api/public/config')).body.data).toMatchObject({ calendar: { enabled: true, providers: ['google', 'microsoft'] } });
     mockConfig.microsoftCalendarClientSecret = '';
-    expect((await request(app).get('/api/public/config')).body.data).toEqual({ calendar: { enabled: true, providers: ['google'] } });
+    expect((await request(app).get('/api/public/config')).body.data).toMatchObject({ calendar: { enabled: true, providers: ['google'] } });
     const res = await request(app).post('/api/calendar/connect/microsoft').set(as(ME)).send({});
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('CALENDAR_PROVIDER_NOT_OFFERED');

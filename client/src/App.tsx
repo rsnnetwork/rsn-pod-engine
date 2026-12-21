@@ -61,6 +61,9 @@ import AdminAnalyticsPage from '@/features/admin/AdminAnalyticsPage';
 import AdminJoinRequestActionPage from '@/features/admin/AdminJoinRequestActionPage';
 import AdminUsersPage from '@/features/admin/AdminUsersPage';
 import AdminUserInspectorPage from '@/features/admin/AdminUserInspectorPage';
+import AdminPeoplePage from '@/features/staff-people/AdminPeoplePage';
+import PreparedProfilePage from '@/features/staff-people/PreparedProfilePage';
+import StaffMemberPage from '@/features/staff-people/StaffMemberPage';
 import AdminJoinRequestsPage from '@/features/admin/AdminJoinRequestsPage';
 import AdminCircleRequestsPage from '@/features/admin/AdminCircleRequestsPage';
 import AdminPodsPage from '@/features/admin/AdminPodsPage';
@@ -321,6 +324,10 @@ export default function App() {
         <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
         <Route path="/admin/users" element={<AdminUsersPage />} />
         <Route path="/admin/users/:id" element={<AdminUserInspectorPage />} />
+        <Route path="/admin/people" element={<AdminPeoplePage />} />
+        <Route path="/admin/people/new" element={<PreparedProfilePage />} />
+        <Route path="/admin/people/prepared/:id" element={<PreparedProfilePage />} />
+        <Route path="/admin/people/members/:id" element={<StaffMemberPage />} />
         <Route path="/admin/join-requests" element={<AdminJoinRequestsPage />} />
         {/* Ben field test (13 Nov 2026): members ask for a circle; an admin approves or declines. */}
         <Route path="/admin/circle-requests" element={<AdminCircleRequestsPage />} />
