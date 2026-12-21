@@ -249,6 +249,7 @@ describe('the protected page, while the check is retrying', () => {
         useLocation: () => ({ pathname: '/messages', search: '' }),
       },
       '@/components/ui/Spinner': { PageLoader: () => createElement('span', { 'data-loader': '' }) },
+      '@/features/public/SignedOut': { default: () => createElement('i', { 'data-signed-out': '' }) },
     });
     const ProtectedRoute = mod.default as (p: { children?: unknown }) => unknown;
     return renderToStaticMarkup(createElement(ProtectedRoute as never, null, createElement('main', null, 'page')));

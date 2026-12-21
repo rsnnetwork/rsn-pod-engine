@@ -281,7 +281,7 @@ describe('switched off: no calendar anywhere', () => {
       expect(res.body).toEqual({ success: false, error: { code: 'NOT_FOUND', message: `Route ${method.toUpperCase()} ${pathOnly} not found` } });
     }
     const cfg = await request(app).get('/api/public/config');
-    expect(cfg.body).toEqual({ success: true, data: { calendar: { enabled: false, providers: [] }, staffProfiles: false } });
+    expect(cfg.body).toEqual({ success: true, data: { calendar: { enabled: false, providers: [] }, openSignup: false, staffProfiles: false } });
     // Disconnecting is never switched off (S8 review M5): with nothing connected it simply says so.
     expect((await request(app).delete('/api/calendar/connections/google').set(as(ME))).body).toEqual({ success: true, data: { disconnected: true, revokedAtProvider: false } });
     expect((await request(app).delete('/api/calendar/connections/google')).status).toBe(401);

@@ -73,14 +73,16 @@ describe('the page to come back to after sign-in', () => {
 
   it('ProtectedRoute sends a signed-out visit to that sign-in address (not /welcome, whose redirect drops the query)', () => {
     const guard = read('components/layout/ProtectedRoute.tsx');
-    expect(guard).toMatch(/if \(!user\) return <Navigate to=\{signInPathFor\(location\.pathname, location\.search\)\} replace \/>;/);
+    // 21 Dec 2026: SignedOut decides (Home is the public front page once anyone may join); every other page as before.
+    expect(guard).toMatch(/if \(!user\) return <SignedOut pathname=\{location\.pathname\} search=\{location\.search\} \/>;/);
+    expect(read('features/public/SignedOut.tsx')).toMatch(/return <Navigate to=\{signInPathFor\(pathname, search\)\} replace \/>;/);
   });
 
   it('the sign-in page keeps only a safe path, and sends it with the email so the link carries it to another tab or device', () => {
     const login = read('features/auth/LoginPage.tsx');
     expect(login).toMatch(/const returnPath = safeReturnPath\(params\.get\('redirect'\)\);/);
     expect(login).toMatch(/login\(data\.email, window\.location\.origin, inviteCodeValue \|\| undefined, returnPath \?\? undefined\)/);
-    expect(read('stores/authStore.ts')).toMatch(/api\.post\('\/auth\/magic-link', \{ email, clientUrl, inviteCode, redirect \}\)/);
+    expect(read('stores/authStore.ts')).toMatch(/api\.post\('\/auth\/magic-link', \{ email, clientUrl, inviteCode, redirect, reasonText \}\)/);
   });
 
   it('the verify page lands on the invite first, then the path in its own link, then the one this tab kept, then Home', () => {

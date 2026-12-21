@@ -113,7 +113,7 @@ export default function AccessDialog({ mode, onMode, onClose }: Props) {
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
-                className="min-h-[48px] text-[16px]"
+                className="min-h-[48px]"
                 error={errors.email?.message}
                 {...register('email', { required: 'Enter your email address.', pattern: { value: /^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$/, message: 'Enter a valid email address.' } })}
               />

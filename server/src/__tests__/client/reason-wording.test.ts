@@ -24,7 +24,16 @@ const withoutSpecNames = (text: string) => text.replace(SPEC_NAME, '');
 // An entry whose files no longer say RSN fails the test below, so none can outlive its reason and quietly excuse a
 // file that has since been cleaned. A name ending in "/" is a folder, anything else is one file; both are relative
 // to client/src.
-const ALLOWED: string[] = [];
+//
+// 21 Dec 2026: the public pages say RSN on purpose. Stefan's brief of 20 Dec (page 2): "Keep RSN's sheep, typography,
+// colours and spacing. REASON is the platform. Raw Speed Networking is the event format", with these words in his
+// preview. Each file is named on its own, so a new public page is still held to the rule until someone decides.
+const ALLOWED: string[] = [
+  'features/public/AboutPage.tsx',
+  'features/public/AccessDialog.tsx',
+  'features/public/PublicEventsPage.tsx',
+  'features/public/PublicLayout.tsx',
+];
 
 /** Where `source` writes RSN as text a person could read, as "line N: the words". Comments are not part of the tree. */
 function rsnInReadableText(file: string, source: string): string[] {

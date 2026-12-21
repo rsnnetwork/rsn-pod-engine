@@ -110,7 +110,9 @@ describe('ProtectedRoute uses the helper', () => {
     expect(src).toMatch(/onboardingDue\(user\)/);
     expect(src).toMatch(/isGateExempt\(location\.pathname\)/);
     expect(src).toMatch(/gateTarget\(due, location\.pathname, location\.search\)/);
-    expect(src).toMatch(/signInPathFor\(location\.pathname, location\.search\)/);
+    expect(src).toMatch(/<SignedOut pathname=\{location\.pathname\} search=\{location\.search\} \/>/);
+    const signedOut = fs.readFileSync(path.join(__dirname, '../../../../client/src/features/public/SignedOut.tsx'), 'utf8');
+    expect(signedOut).toMatch(/signInPathFor\(pathname, search\)/);
     expect(src).not.toMatch(/role\s*===\s*['"]admin['"]|UserRole\.(ADMIN|SUPER_ADMIN)/);
   });
 });
