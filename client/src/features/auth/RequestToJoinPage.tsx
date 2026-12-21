@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import { PageLoader } from '@/components/ui/Spinner';
 import { ArrowRight, CheckCircle, ArrowLeft } from 'lucide-react';
 import api from '@/lib/api';
 import { errorMessage } from '@/features/reason/errors';
 import { normalizeLinkedinInput, LINKEDIN_LINK_HELP } from './linkedin-link';
+import { useOpenSignup } from '@/features/public/useOpenSignup';
 
 interface RequestForm {
   fullName: string;
@@ -18,7 +20,19 @@ interface RequestForm {
 const SEND_FAILED = 'We could not send your request. Please try again.';
 const REASON_REQUIRED = 'Please tell us why you want to join';
 
+/**
+ * Asking to join. Once anyone may join (21 Dec 2026) an old link here goes straight to the open sign-up; only someone
+ * whose account was closed still asks (?reopen=1), because a person decides whether it opens again.
+ */
 export default function RequestToJoinPage() {
+  const { on, known } = useOpenSignup();
+  const [params] = useSearchParams();
+  if (!known) return <PageLoader />;
+  if (on && params.get('reopen') !== '1') return <Navigate to="/?signup=1" replace />;
+  return <RequestToJoinForm />;
+}
+
+function RequestToJoinForm() {
   const navigate = useNavigate();
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);

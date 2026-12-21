@@ -12,6 +12,7 @@
 // like "Developer: 3 matches" could not be rendered. Every count here reads the
 // stored table; nothing re-scores the network to draw a number.
 
+import type { PoolClient } from 'pg';
 import { query } from '../../db';
 
 export type AgentStatus = 'active' | 'paused' | 'archived';
@@ -140,8 +141,10 @@ export async function getAgent(agentId: string, userId: string): Promise<Matchin
 export async function createAgent(
   userId: string,
   input: { label: string; wantText: string; matchingTags?: string[]; status?: AgentStatus; intent?: Record<string, unknown> },
+  client?: PoolClient,
 ): Promise<MatchingAgent> {
-  const r = await query<AgentRow>(
+  const run: typeof query = client ? (text, params) => client.query(text, params) : query;
+  const r = await run<AgentRow>(
     // `intent` records WHERE this search came from — for the tick-box flow,
     // which option produced it. De-duping on the label alone breaks the moment
     // a label is reworded, and labels are meant to be rewordable (21 Sep 2026).

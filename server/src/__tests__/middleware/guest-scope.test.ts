@@ -111,6 +111,8 @@ import eventWaitlistRoutes from '../../routes/event-waitlist';
 import callLinkRoutes, { sessionCallLinkRoutes } from '../../routes/call-links';
 import publicProfileRoutes, { publicLinkRoutes } from '../../routes/public-profiles';
 import publicConfigRoutes from '../../routes/public-config';
+import publicEventRoutes from '../../routes/public-events';
+import reasonDraftRoutes from '../../routes/reason-drafts';
 import calendarSyncRoutes from '../../routes/calendar-sync';
 import scheduleRoutes from '../../routes/schedule';
 import eventImageRoutes from '../../routes/event-image';
@@ -142,6 +144,8 @@ const MOUNTS: Array<[string, express.Router]> = [
   ['/api/sessions', sessionCallLinkRoutes],
   ['/api/call-links', callLinkRoutes],
   ['/api/public/profiles', publicProfileRoutes],
+  ['/api/public/events', publicEventRoutes],
+  ['/api/reason-drafts', reasonDraftRoutes],
   ['/api/public/config', publicConfigRoutes],
   ['/api/calendar', calendarSyncRoutes],
   ['/api/sessions', scheduleRoutes],
@@ -272,6 +276,7 @@ const GUEST_OPEN: Array<[Verb, string]> = [
   ['get', '/api/auth/session'],
   ['post', '/api/auth/logout'],
   ['get', '/api/call-links/abcdefghjk'],
+  ['post', '/api/reason-drafts'],
   ['get', '/api/users/me'],
   ['put', '/api/users/me'],
   ['put', '/api/users/me/avatar'],

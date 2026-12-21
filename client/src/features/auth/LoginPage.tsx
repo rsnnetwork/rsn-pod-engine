@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { Button } from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { ArrowRight, AlertCircle, KeyRound, Mail } from 'lucide-react';
 import CheckEmailPanel from './CheckEmailPanel';
+import GoogleButton from './GoogleButton';
+import { useSignedInElsewhere } from './useSignedInElsewhere';
+import { useOpenSignup } from '@/features/public/useOpenSignup';
 import { safeReturnPath } from './return-path';
 import { rememberReturnPath, takeReturnPath } from './kept-return-path';
 // Note: inviteCode is never entered manually — it arrives via URL param from /invite/:code flow
 // and is passed silently to Google OAuth and magic link endpoints.
-import { API_BASE_URL } from '@/lib/runtimeEndpoints';
-
-const API_URL = API_BASE_URL;
 
 // 1 Nov 2026 (30 Oct review: Stefan expected a password). Said where the sign-in starts.
 const NO_PASSWORD = "No password needed — we'll email you a link and a code.";
@@ -29,7 +29,10 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { login, checkSession } = useAuthStore();
+  const { login } = useAuthStore();
+  // Anyone may join: the same form signs a member in and makes a new account, and nobody is sent to ask first.
+  const { on: openSignup } = useOpenSignup();
+  const [closed, setClosed] = useState(false);
   // Set when the server ended a session because the account itself was refused.
   const signOutReason = useAuthStore((s) => s.signOutReason);
   const [params] = useSearchParams();
@@ -37,7 +40,6 @@ export default function LoginPage() {
   const [sentTo, setSentTo] = useState('');
   const [devLink, setDevLink] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const handlingCrossTabAuth = useRef(false);
   const inviteCodeFromUrl = params.get('inviteCode');
   const hasInvite = !!inviteCodeFromUrl;
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ email: string }>();
@@ -58,35 +60,11 @@ export default function LoginPage() {
     || (urlError ? (ERROR_MESSAGES[urlError] || urlError) : null)
     || (signOutReason ? ERROR_MESSAGES[signOutReason] ?? null : null);
 
-  useEffect(() => {
-    const completeAuthInCurrentTab = async () => {
-      if (!sent || handlingCrossTabAuth.current) return;
-
-      // Adopt whatever tokens the verify tab wrote — do NOT re-write them (that
-      // was the 7 Sep 2026 bug that clobbered the fresh refresh token).
-      if (!useAuthStore.getState().adoptStoredTokens()) return;
-
-      handlingCrossTabAuth.current = true;
-      try {
-        await checkSession();
-        navigate(takeReturnPath() ?? '/', { replace: true });
-      } finally {
-        handlingCrossTabAuth.current = false;
-      }
-    };
-
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === 'rsn_tokens' || event.key === 'rsn_auth_completed_at') {
-        void completeAuthInCurrentTab();
-      }
-    };
-
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [sent, checkSession, navigate]);
+  useSignedInElsewhere(sent, () => navigate(takeReturnPath() ?? '/', { replace: true }));
 
   const onSubmit = async (data: { email: string }) => {
     setAuthError(null);
+    setClosed(false);
     setDevLink(null);
     try {
       const response = await login(data.email, window.location.origin, inviteCodeValue || undefined, returnPath ?? undefined);
@@ -102,6 +80,7 @@ export default function LoginPage() {
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || err?.response?.data?.data?.message || 'We could not send the email. Please try again.';
       setAuthError(msg);
+      setClosed(err?.response?.data?.error?.code === 'ACCOUNT_CLOSED');
     }
   };
 
@@ -115,33 +94,6 @@ export default function LoginPage() {
   const onCodeSignedIn = () => {
     localStorage.removeItem('rsn_magic_link_sent');
     navigate(takeReturnPath() ?? '/', { replace: true });
-  };
-
-  const [googleLoading, setGoogleLoading] = useState(false);
-
-  // Back from Google, the browser may put this page back from its back-forward cache exactly as it was
-  // left, the button still reading "Redirecting...". No code runs again then, but a pageshow event with
-  // `persisted` set does, and it is the cue to let the member try again.
-  useEffect(() => {
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setGoogleLoading(false);
-    };
-    window.addEventListener('pageshow', onPageShow);
-    return () => window.removeEventListener('pageshow', onPageShow);
-  }, []);
-
-  const handleGoogleLogin = () => {
-    if (googleLoading) return;
-    setGoogleLoading(true);
-    setAuthError(null);
-    const googleUrl = new URL(`${API_URL}/auth/google`, window.location.origin);
-    if (inviteCodeValue) {
-      googleUrl.searchParams.set('inviteCode', inviteCodeValue);
-    }
-    // Where Google should bring the member back to: the site they are on (the app or the preview), the
-    // same way the magic link names it. The server only honours its own sites, anything else lands on the app.
-    googleUrl.searchParams.set('origin', window.location.origin);
-    window.location.href = googleUrl.toString();
   };
 
   return (
@@ -159,7 +111,13 @@ export default function LoginPage() {
         {displayError && (
           <div className="mb-6 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2">
             <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-            <p className="text-sm text-red-600">{displayError}</p>
+            <div className="text-sm text-red-600">
+              <p>{displayError}</p>
+              {/* A closed account comes back only through a person, whoever may join (account-access.ts). */}
+              {openSignup && (closed || urlError === 'ACCOUNT_CLOSED' || signOutReason === 'ACCOUNT_CLOSED') && (
+                <Link to="/request-to-join?reopen=1" className="inline-flex min-h-[44px] items-center font-semibold underline">Ask to join again</Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -169,29 +127,13 @@ export default function LoginPage() {
             <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-6">
               <div className="flex items-center gap-2 mb-4">
                 <KeyRound className="h-5 w-5 text-[#1a1a2e]" />
-                <h2 className="text-base font-semibold text-[#1a1a2e]">Already a member? Sign in</h2>
+                <h2 className="text-base font-semibold text-[#1a1a2e]">{openSignup ? 'Sign in or sign up' : 'Already a member? Sign in'}</h2>
               </div>
               <p className="text-sm text-gray-500 -mt-2 mb-4">{NO_PASSWORD}</p>
 
-              {/* Google Login */}
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={googleLoading}
-                className="w-full min-h-[44px] flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-800 hover:bg-gray-100 hover:border-gray-300 transition-all text-sm font-medium mb-3 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {googleLoading ? (
-                  <div className="h-5 w-5 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
-                ) : (
-                  <svg className="h-5 w-5" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                  </svg>
-                )}
-                {googleLoading ? 'Redirecting...' : 'Continue with Google'}
-              </button>
+              <div className="mb-3">
+                <GoogleButton inviteCode={inviteCodeValue || undefined} onLeave={() => setAuthError(null)} />
+              </div>
 
               <div className="relative my-4">
                 <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div>
@@ -216,7 +158,7 @@ export default function LoginPage() {
             </div>
 
             {/* Path 2: New User — Request to Join (hidden when arriving via invite) */}
-            {!hasInvite && (
+            {!hasInvite && !openSignup && (
               <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-6 text-center">
                 <h2 className="text-base font-semibold text-[#1a1a2e] mb-2">New here? Request access</h2>
                 <p className="text-sm text-gray-500 mb-4">REASON is invite-only. Apply and we&apos;ll review your request.</p>

@@ -115,6 +115,9 @@ export const E = {
   // without polling
   userPresence: (userId: string) => `user:${userId}:presence`,
 
+  // 21 Dec 2026: the answer a member typed before signing in arrived, or they kept or discarded it
+  userReasonDraft: (userId: string) => `user:${userId}:reason-draft`,
+
   // Support
   supportTicket: (ticketId: string) => `support-ticket:${ticketId}`,
 

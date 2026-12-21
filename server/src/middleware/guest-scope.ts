@@ -34,6 +34,9 @@ const below = (path: string): RegExp => new RegExp(`^${path}${ANY_BELOW}$`);
 export const GUEST_ROUTES: ReadonlyArray<{ method: GuestRouteMethod; pattern: RegExp }> = [
   // Signing in and out, the session snapshot, refresh.
   { method: '*', pattern: below('/api/auth') },
+  // The answer they typed on the front page (21 Dec 2026): giving it is how a guest asks to be a member. Reading,
+  // keeping and discarding are for members, which they are by then.
+  { method: 'POST', pattern: exact('/api/reason-drafts') },
   // The event link entry (Task 6).
   { method: '*', pattern: below('/api/call-links') },
   // Their own account and photo, and anyone's photo (the event room shows them).

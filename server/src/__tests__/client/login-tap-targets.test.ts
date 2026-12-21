@@ -16,7 +16,7 @@ describe('The sign-in page: every control is a 44px touch target (19 Oct feedbac
   const login = () => read('src/features/auth/LoginPage.tsx');
 
   it('Continue with Google, the email field, Request to Join and Try a different email carry min-h-[44px]', () => {
-    expect(login()).toMatch(/onClick=\{handleGoogleLogin\}[^>]*className="[^"]*\bmin-h-\[44px\]/);
+    expect(read('src/features/auth/GoogleButton.tsx')).toMatch(/onClick=\{handleGoogleLogin\}[^>]*className="[^"]*\bmin-h-\[44px\]/);
     expect(login()).toMatch(/<Input\s[^>]*type="email"[^>]*className="min-h-\[44px\]"/);
     expect(login()).toMatch(/onClick=\{\(\) => navigate\('\/request-to-join'\)\}\s*className="[^"]*\bmin-h-\[44px\]/);
     // 1 Nov 2026: the waiting screen is its own component now, with the code field and Send a new email beside it.

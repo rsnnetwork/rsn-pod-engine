@@ -14,8 +14,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const LOGIN = fs.readFileSync(path.join(__dirname, '../../../../client/src/features/auth/LoginPage.tsx'), 'utf8')
-  .replace(/\r\n/g, '\n');
+const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../../../client/src/features/auth', file), 'utf8').replace(/\r\n/g, '\n');
+const LOGIN = read('LoginPage.tsx');
+// 21 Dec 2026: the button is its own component, the same one on the public pages' sheet.
+const BUTTON = read('GoogleButton.tsx');
 
 /** The Google button's click handler: from its declaration to the closing of its arrow function. */
 function googleHandler(source: string): string {
@@ -27,7 +29,7 @@ function googleHandler(source: string): string {
 }
 
 describe('the Google button on the sign-in page', () => {
-  const handler = googleHandler(LOGIN);
+  const handler = googleHandler(BUTTON);
 
   it('sends the origin of the page it is on as ?origin= (set on the address, so it is URL-encoded)', () => {
     expect(handler).toMatch(/googleUrl\.searchParams\.set\('origin', window\.location\.origin\)/);
@@ -41,8 +43,9 @@ describe('the Google button on the sign-in page', () => {
   });
 
   it('still starts from /auth/google on the API and keeps its invite code parameter, sent only when there is one', () => {
-    expect(handler).toMatch(/new URL\(`\$\{API_URL\}\/auth\/google`, window\.location\.origin\)/);
-    expect(handler).toMatch(/if \(inviteCodeValue\) \{\s*googleUrl\.searchParams\.set\('inviteCode', inviteCodeValue\);\s*\}/);
+    expect(handler).toMatch(/new URL\(`\$\{API_BASE_URL\}\/auth\/google`, window\.location\.origin\)/);
+    expect(handler).toMatch(/if \(inviteCode\) \{\s*googleUrl\.searchParams\.set\('inviteCode', inviteCode\);\s*\}/);
+    expect(LOGIN).toMatch(/<GoogleButton inviteCode=\{inviteCodeValue \|\| undefined\}/);
   });
 
   it('takes the origin from the page itself, never from the address bar\'s query or anything the member typed', () => {

@@ -79,6 +79,7 @@ export const ErrorCodes = {
   CIRCLE_REQUEST_ALREADY_ANSWERED: 'CIRCLE_REQUEST_ALREADY_ANSWERED',  // 409; an ask for a new circle was approved, declined or withdrawn already
   CIRCLE_REQUEST_REFUSED: 'CIRCLE_REQUEST_REFUSED',  // 409; too many asks waiting, the same name waiting, or a name a circle has
   WALL_PINS_FULL: 'WALL_PINS_FULL',    // 409; a wall already has its most pinned posts (WALL_PINNED_MAX): unpin one first
+  REASON_DRAFT_GONE: 'REASON_DRAFT_GONE',    // 409; the front page answer was already kept or discarded (another tab)
   WALL_EDIT_CONFLICT: 'WALL_EDIT_CONFLICT',  // 409; the post or comment was edited elsewhere since the editor opened it
   POD_MEMBER_NOT_FOUND: 'POD_MEMBER_NOT_FOUND',
   POD_UNAUTHORIZED: 'POD_UNAUTHORIZED',

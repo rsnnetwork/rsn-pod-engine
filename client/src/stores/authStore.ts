@@ -25,7 +25,8 @@ interface AuthState {
    *  in place yet: the protected page says it is retrying instead of sending anyone to sign in. */
   sessionRetrying: boolean;
 
-  login: (email: string, clientUrl?: string, inviteCode?: string, redirect?: string) => Promise<any>;
+  /** `reasonText`: what they typed on the front page, sent in the body beside the email (open sign-up). */
+  login: (email: string, clientUrl?: string, inviteCode?: string, redirect?: string, reasonText?: string) => Promise<any>;
   verify: (token: string) => Promise<void>;
   /** Sign in with the 6-digit code from the sign-in email (1 Nov 2026): the same session the link gives. */
   verifyCode: (email: string, code: string) => Promise<void>;
@@ -346,8 +347,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
     signOutReason: null,
     sessionRetrying: false,
 
-    login: async (email: string, clientUrl?: string, inviteCode?: string, redirect?: string) => {
-      const { data } = await api.post('/auth/magic-link', { email, clientUrl, inviteCode, redirect });
+    login: async (email: string, clientUrl?: string, inviteCode?: string, redirect?: string, reasonText?: string) => {
+      const { data } = await api.post('/auth/magic-link', { email, clientUrl, inviteCode, redirect, reasonText });
       return data;
     },
 

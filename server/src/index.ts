@@ -96,6 +96,8 @@ import callLinkRoutes, { sessionCallLinkRoutes } from './routes/call-links';
 import publicProfileRoutes, { publicLinkRoutes } from './routes/public-profiles';
 import calendarSyncRoutes from './routes/calendar-sync';
 import publicConfigRoutes from './routes/public-config';
+import publicEventRoutes from './routes/public-events';
+import reasonDraftRoutes from './routes/reason-drafts';
 import { logCalendarSyncState } from './services/calendar-sync/settings';
 import scheduleRoutes from './routes/schedule';
 import eventImageRoutes from './routes/event-image';
@@ -385,6 +387,8 @@ app.use('/api/sessions', eventWaitlistRoutes); // A full event's waiting list: /
 app.use('/api/sessions', sessionCallLinkRoutes); // An event's RSN Call link for its organisers: /api/sessions/:id/call-link
 app.use('/api/call-links', callLinkRoutes); // The RSN Call link itself: open, verify by code, enter (Part 2 Task 6)
 app.use('/api/public/profiles', publicProfileRoutes); // A member's public profile link, read signed out (Shirley pilot S6)
+app.use('/api/public/events', publicEventRoutes); // The public Events page (open sign-up, 21 Dec 2026)
+app.use('/api/reason-drafts', reasonDraftRoutes); // The answer typed before signing in (21 Dec 2026)
 app.use('/api/public/config', publicConfigRoutes); // What the server has switched on, for the client (Shirley pilot S8)
 // Calendar free/busy (Shirley pilot S8): every route answers 404 until CALENDAR_SYNC is on with its key and a provider.
 app.use('/api/calendar', calendarSyncRoutes);

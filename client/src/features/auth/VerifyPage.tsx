@@ -4,6 +4,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { PageLoader } from '@/components/ui/Spinner';
 import { safeReturnPath } from './return-path';
 import { takeReturnPath } from './kept-return-path';
+import { giveKeptReason } from '@/features/public/give-kept-reason';
+import { forgetReason } from '@/features/public/kept-reason';
 
 interface VerifyFailure {
   message: string;
@@ -28,7 +30,7 @@ function failureForVerifyError(err: any): VerifyFailure {
       return {
         message: 'This account was closed. Ask to join again, and you can sign in as soon as you are approved.',
         nextLabel: 'Ask to join again',
-        nextHref: '/request-to-join',
+        nextHref: '/request-to-join?reopen=1',
       };
     case 'USER_SUSPENDED':
       return {
@@ -79,13 +81,18 @@ export default function VerifyPage() {
 
     if (accessToken && refreshToken) {
       // Google OAuth flow — tokens provided directly
+      // What they typed on the front page is still in this tab: hand it over first, so the next page already has it.
+      // A guest becomes a member by it, so the session is read again when it was taken.
       setTokensAndLoad(accessToken, refreshToken)
+        .then(giveKeptReason)
+        .then((given) => (given ? useAuthStore.getState().checkSession() : undefined))
         .then(redirectAfterAuth)
         .catch(() => setError({ message: 'Google sign-in did not finish. Please try again.', ...FRESH_LINK }));
     } else if (token) {
       // Magic link flow — surface WHY it failed so the user knows to get a
       // fresh link rather than staring at a generic "invalid" message.
       verify(token)
+        .then(forgetReason) // the server had its own copy, beside the link
         .then(redirectAfterAuth)
         .catch((err) => setError(failureForVerifyError(err)));
     } else {

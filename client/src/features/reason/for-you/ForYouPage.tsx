@@ -16,6 +16,7 @@ import MeetSheet from '../human/MeetSheet';
 import { cardMoveToast, type CardMove } from '../human/card-moves';
 import { statusOf } from '../human/profile-text';
 import ForYouRail from './ForYouRail';
+import ReasonDraftCard from './ReasonDraftCard';
 import ForYouEmpty from './ForYouEmpty';
 import ForYouWaiting from './ForYouWaiting';
 import { askedSinceFetch, meetRequestUserId } from './for-you-view';
@@ -172,6 +173,7 @@ export default function ForYouPage() {
       <OnboardingWelcomeModal />
       {/* The onboarding brief's screen 8, "Your matches" (Shradha, 19 Oct 2026), word for word. */}
       <PageHead eyebrow="FOR YOU" title="People worth meeting" subtitle="Based on your answers, here are people you might want to meet." pose="match" />
+      <ReasonDraftCard />
       <div className="grid items-start gap-3 min-[981px]:grid-cols-[minmax(0,1fr)_minmax(280px,320px)] min-[981px]:gap-[18px]">
         <section ref={section} aria-labelledby="foryou-title" className="min-w-0 rounded-[15px] border border-reason-line bg-white p-[13px] shadow-[0_6px_24px_rgba(16,18,24,.025)] min-[721px]:rounded-[18px] min-[721px]:p-[18px]">
           {cannotLoad ? (

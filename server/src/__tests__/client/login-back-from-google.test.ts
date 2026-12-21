@@ -15,7 +15,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const LOGIN = fs.readFileSync(path.join(__dirname, '../../../../client/src/features/auth/LoginPage.tsx'), 'utf8')
+const LOGIN = fs.readFileSync(path.join(__dirname, '../../../../client/src/features/auth/GoogleButton.tsx'), 'utf8')
   .replace(/\r\n/g, '\n');
 
 /** The effect that listens for `pageshow`: its body, and what is in its dependency list. */

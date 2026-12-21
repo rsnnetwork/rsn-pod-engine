@@ -23,6 +23,7 @@ import HumanProfilePage from '@/features/reason/human/HumanProfilePage';
 import EntitiesPage from '@/features/reason/entities/EntitiesPage';
 import EntityProfilePage from '@/features/reason/entities/EntityProfilePage';
 import ProtectedRoute from '@/components/layout/ProtectedRoute';
+import PublicPage from '@/features/public/PublicPage';
 import LoginPage from '@/features/auth/LoginPage';
 import VerifyPage from '@/features/auth/VerifyPage';
 import ProfilePage from '@/features/profile/ProfilePage';
@@ -250,6 +251,10 @@ export default function App() {
       <Routes>
       {/* Public pages */}
       <Route path="/welcome" element={<Navigate to="/login" replace />} />
+      {/* The public pages (open sign-up, 21 Dec 2026). While it is off each goes to Home, which asks to sign in. */}
+      <Route path="/how-it-works" element={<PublicPage page="how" />} />
+      <Route path="/events" element={<PublicPage page="events" />} />
+      <Route path="/about" element={<PublicPage page="about" />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/request-to-join" element={<RequestToJoinPage />} />
       <Route path="/auth/verify" element={<VerifyPage />} />

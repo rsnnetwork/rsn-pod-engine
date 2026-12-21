@@ -30,6 +30,8 @@ export const CALL_API = {
   mySchedule: (sessionId: string) => `/sessions/${enc(sessionId)}/schedule/mine`,
   /** Part 3 Task 8: off a full event's waiting list (answers the person's state on the link). */
   leaveWaitlist: (code: string) => `/call-links/${enc(code)}/waitlist`,
+  /** A guest becomes a member by asking (open sign-up, 21 Dec 2026). */
+  membership: () => '/auth/membership',
 } as const;
 
 // ─── The four stages the progress dots name ───────────────────────────────────

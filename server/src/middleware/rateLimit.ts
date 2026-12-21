@@ -1340,6 +1340,9 @@ export const calendarWriteLimiter = oneBucketLimit('calendar-write', 60 * 60 * 1
 
 // GET /api/public/config: what the server has switched on (Shirley pilot S8). Read once per page load; per address.
 export const publicConfigLimiter = oneBucketLimit('public-config', 60 * 1000, 120);
+// Open sign-up (21 Dec 2026): the public Events list, per address; and a member's answer from the front page.
+export const publicEventsLimiter = oneBucketLimit('public-events', 60 * 1000, 120);
+export const reasonDraftLimiter = oneBucketLimit('reason-draft', 60 * 1000, 30);
 
 // An admin giving or removing a member's badge (21 Nov 2026): one press a row, or up to 100 rows from the bulk bar. Sixty
 // a minute per admin lets someone work down a whole onboarding list without a pause while a runaway client is stopped.

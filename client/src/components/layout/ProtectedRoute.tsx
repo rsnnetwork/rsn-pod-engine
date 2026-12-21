@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { PageLoader } from '@/components/ui/Spinner';
 import SessionRetrying from './SessionRetrying';
 import { type ReactNode } from 'react';
-import { signInPathFor } from '@/features/auth/return-path';
+import SignedOut from '@/features/public/SignedOut';
 import { gateTarget, isGateExempt, onboardingDue } from './onboarding-gate';
 import { GUEST_HOME_PATH, guestAllowedPath, isEventGuest } from '@/features/call/guest-routes';
 
@@ -35,7 +35,8 @@ export default function ProtectedRoute({ children }: { children?: ReactNode }) {
   }
   // 1 Nov 2026: straight to sign-in, carrying the page (a meeting link followed signed out lands back on it).
   // /welcome only redirects to /login, and that redirect dropped the page.
-  if (!user) return <Navigate to={signInPathFor(location.pathname, location.search)} replace />;
+  // Open sign-up (21 Dec 2026): Home signed out is the public front page; every other page still asks to sign in.
+  if (!user) return <SignedOut pathname={location.pathname} search={location.search} />;
 
   if (isEventGuest(user)) {
     return guestAllowedPath(location.pathname) ? <>{children}</> : <Navigate to={GUEST_HOME_PATH} replace />;

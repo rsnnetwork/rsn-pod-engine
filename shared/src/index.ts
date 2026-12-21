@@ -21,6 +21,10 @@ export * from './types/message-reply';
 // Presence and reports (11 Nov 2026). REPORT_SUBJECT_KINDS, REPORT_REASONS and REPORT_REPEAT_HOURS are VALUES, so
 // they get their own named exports too (see OPENINGS below).
 export * from './types/safety';
+// Open access (Stefan's brief, 20 Dec 2026): the front page's first answer and the public events list.
+export * from './access/open-access';
+import { REASON_DRAFT_MAX_LEN as _REASON_DRAFT_MAX_LEN } from './access/open-access';
+export const REASON_DRAFT_MAX_LEN = _REASON_DRAFT_MAX_LEN;
 import { REPORT_SUBJECT_KINDS as _REPORT_SUBJECT_KINDS, REPORT_REASONS as _REPORT_REASONS, REPORT_REPEAT_HOURS as _REPORT_REPEAT_HOURS } from './types/safety';
 export const REPORT_SUBJECT_KINDS = _REPORT_SUBJECT_KINDS;
 export const REPORT_REASONS = _REPORT_REASONS;

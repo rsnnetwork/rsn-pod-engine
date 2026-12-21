@@ -91,6 +91,10 @@ function Flow({ state }: { state: OnboardingV2State }) {
   const ownWordsRef = useCallback((el: HTMLInputElement | HTMLTextAreaElement | null) => { ownWordsBox.current = el; }, []);
   const steps = useFlowSteps(state, answers);
   const { edit, screen } = steps;
+  // They answered the first question on the public front page, before they had an account (open sign-up, 21 Dec 2026):
+  // it is not asked again. Decided as the page opens: the server left the flow at screen 2 with their words in place.
+  const [answeredFirst] = useState(() => state.status !== 'completed' && state.step === 'signup' && !!state.answers.meetOther && !state.prefilledFromV1);
+  const afterSignup: QuestionStepKey = answeredFirst ? 'q2' : 'q1';
   // Sent here by the gate only for where they are based (30 Oct review, 1.2): a finished member with no location, or
   // only a country. Decided when the page opened, like edit mode. The location field starts with the cursor in it,
   // Cancel is not offered (it would only bounce off the gate), and Save goes on to the page they were going to.
@@ -241,20 +245,21 @@ function Flow({ state }: { state: OnboardingV2State }) {
       <SignupScreen
         key="signup"
         linkedinUrl={state.profile.linkedinUrl}
+        said={answeredFirst ? answers.meetOther : null}
         sending={sending}
         onLinkedin={(url) => sendChoice('linkedin', async () => {
           await connect.mutateAsync(url);
           choose('linkedin');
-          await keepDraft({ step: 'q1' });
-          go('q1');
+          await keepDraft({ step: afterSignup });
+          go(afterSignup);
         })}
         onEmail={() => void sendChoice('email', async () => {
           choose('email');
           dropLinkedinPicks();
           // "Continue with email" is only recorded on the member's stage trail; losing that costs them nothing.
           await skip.mutateAsync().catch(() => undefined);
-          await keepDraft({ step: 'q1' });
-          go('q1');
+          await keepDraft({ step: afterSignup });
+          go(afterSignup);
         })}
       />
     );

@@ -205,6 +205,7 @@ describe('the protected page confines a guest before the onboarding gate', () =>
         useLocation: () => ({ pathname, search: '' }),
       },
       '@/components/ui/Spinner': { PageLoader: () => createElement('span', { 'data-loader': '' }) },
+      '@/features/public/SignedOut': { default: ({ pathname: p }: { pathname: string }) => createElement('i', { 'data-signed-out': p }) },
     });
     return renderToStaticMarkup(createElement(mod.default as never, null, createElement('main', null, 'page')));
   }
@@ -245,6 +246,7 @@ describe('no page of the flow asks a member-only route', () => {
     ['POST', CALL_API.enter('k7m2x9q4ra')],
     ['GET', CALL_API.myEvents()],
     ['GET', CALL_API.mySchedule(ID)],
+    ['POST', CALL_API.membership()],
   ];
 
   it.each(CALLS)('%s /api%s is on the guest allowlist', (method, p) => {

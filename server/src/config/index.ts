@@ -103,6 +103,10 @@ export const config = {
   // Phase 5 — emit versioned state:snapshot to clients. Dark by default.
   snapshotEmitEnabled: process.env.SNAPSHOT_EMIT_ENABLED === 'true',
 
+  // Open sign-up (Stefan's brief, 20 Dec 2026): anyone may join, with no approval and no invite, and the public front
+  // page, How it works, Events and About show. Dark by default: off, sign-up is exactly as it was.
+  openSignup: process.env.OPEN_SIGNUP === 'true',
+
   // An event nobody ever ended sits live for ever: Shradha's 17 Sep "test" had
   // been in round_transition for four days. Three settings rather than a
   // boolean, because ending live events automatically is worth watching before

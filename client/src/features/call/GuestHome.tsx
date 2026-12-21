@@ -2,6 +2,7 @@
 // link again (which takes them in, says they are in, or says why not). For an event guest it is home, with the offer to
 // become a member; a member reaches it too, as one more list of their events.
 import { useNavigate } from 'react-router-dom';
+import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, Sparkles } from 'lucide-react';
 import { callLinkPath, type CallEventSummary } from '@rsn/shared';
 import { Button } from '@/components/ui/Button';
@@ -9,9 +10,12 @@ import { Skeleton } from '@/components/ui/Spinner';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import EventImage from '@/features/sessions/EventImage';
-import { CALL_WORDS, eventTimeLabel } from './call-entry';
+import { CALL_API, CALL_WORDS, eventTimeLabel } from './call-entry';
 import { isEventGuest } from './guest-routes';
 import { useMyCallEvents } from './useCallLink';
+import api from '@/lib/api';
+import { errorMessage } from '@/features/reason/errors';
+import { useOpenSignup } from '@/features/public/useOpenSignup';
 
 const STEP_CHIP: Record<CallEventSummary['step'], { label: string; tone: 'live' | 'good' | 'wait' | 'muted' | 'bad' }> = {
   enter: { label: 'Live now', tone: 'live' },
@@ -70,6 +74,13 @@ function EventCard({ event }: { event: CallEventSummary }) {
 
 function BecomeMember({ email }: { email: string | undefined }) {
   const navigate = useNavigate();
+  // Open sign-up (21 Dec 2026): their address is verified already, so becoming a member is one press, then onboarding.
+  const { on: openSignup } = useOpenSignup();
+  const checkSession = useAuthStore((s) => s.checkSession);
+  const join = useMutation({
+    mutationFn: () => api.post(CALL_API.membership()),
+    onSuccess: async () => { await checkSession(); navigate('/', { replace: true }); },
+  });
   const to = email ? `/request-to-join?email=${encodeURIComponent(email)}` : '/request-to-join';
   return (
     <section className="rounded-2xl border border-[#f3dcb8] bg-[#fff8ec] p-4 sm:p-5" data-testid="guest-become-member">
@@ -80,9 +91,10 @@ function BecomeMember({ email }: { email: string | undefined }) {
       <p className="mt-1.5 text-[14px] text-reason-muted sm:pl-[30px]">
         Members find people with a reason to meet them, message them and join pods and circles.
       </p>
-      <Button size="lg" className="mt-3 w-full rounded-2xl sm:ml-[30px] sm:w-auto" onClick={() => navigate(to)}>
-        Ask to become a member
+      <Button size="lg" className="mt-3 w-full rounded-2xl sm:ml-[30px] sm:w-auto" isLoading={join.isPending} onClick={() => (openSignup ? join.mutate() : navigate(to))}>
+        {openSignup ? 'Become a member' : 'Ask to become a member'}
       </Button>
+      {join.isError && <p role="alert" className="mt-2 text-[14px] text-reason-red sm:pl-[30px]">{errorMessage(join.error, 'We could not do that just now. Please try again.')}</p>}
     </section>
   );
 }

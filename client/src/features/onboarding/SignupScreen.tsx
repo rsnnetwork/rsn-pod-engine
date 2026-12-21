@@ -13,6 +13,8 @@ import LinkedinField from './LinkedinField';
 import { SIGNUP, linkedinForInput } from './flow';
 
 interface Props {
+  /** What they said on the public front page, shown back to them; null for everyone who did not. */
+  said?: string | null;
   /** The link they gave when they asked to join, if any. */
   linkedinUrl: string | null;
   /** Saves the link and moves on; a rejection is shown under the box. */
@@ -22,12 +24,19 @@ interface Props {
   sending: 'linkedin' | 'email' | null;
 }
 
-export default function SignupScreen({ linkedinUrl, onLinkedin, onEmail, sending }: Props) {
+export default function SignupScreen({ said, linkedinUrl, onLinkedin, onEmail, sending }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
     <OnboardingShell pose="welcome" title={SIGNUP.title}>
       <div className="mx-auto flex w-full max-w-sm flex-col">
+        {said && (
+          <div data-testid="said-first" className="mb-6 rounded-xl border border-gray-200 bg-white px-4 py-3">
+            <p className="text-sm font-semibold text-gray-600">You would like to meet</p>
+            <p className="mt-1 text-[16px] leading-snug [overflow-wrap:anywhere]">{said}</p>
+            <p className="mt-2 text-sm text-gray-600">We have kept this. You can change it before you finish.</p>
+          </div>
+        )}
         <Button
           onClick={() => setOpen(true)}
           disabled={sending !== null}

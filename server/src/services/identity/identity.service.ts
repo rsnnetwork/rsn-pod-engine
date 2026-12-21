@@ -23,6 +23,7 @@ import { savePicture } from '../user/picture.service';
 import { fanoutProfileChange } from '../../realtime/fanout';
 import { syncPodChats, tellPodChatChange } from '../dm/pod-chat.service';
 import { captureGooglePhoto } from './google-photo-link';
+import { redeemForLink, saveForLink } from '../reason-draft/reason-draft.service';
 import { assertCanSignIn, signInRefusal } from './account-access';
 import { clientOriginConfig, resolveClientBaseUrl } from './client-origin';
 import { safeReturnPath } from './return-path';
@@ -94,6 +95,7 @@ async function hasPendingInviteForEmail(email: string): Promise<boolean> {
 }
 
 async function assertRegistrationAllowed(email: string, hasValidInvite: boolean): Promise<void> {
+  if (config.openSignup) return; // anyone may join (Stefan's brief, 20 Dec 2026); a closed account is refused before this
   if (WHITELISTED_EMAILS.includes(email.toLowerCase().trim())) return;
   if (hasValidInvite) return; // invite code already validated upstream
   const approved = await isEmailApproved(email);
@@ -354,6 +356,8 @@ export async function sendMagicLink(
   requestedClientUrl?: string,
   inviteCode?: string,
   returnPath?: string,
+  /** What they typed on the front page: kept beside this link, so it arrives with them on any device. */
+  reasonText?: string,
 ): Promise<{ sent: boolean; devLink?: string; devCode?: string }> {
   const normalizedEmail = email.toLowerCase().trim();
 
@@ -421,6 +425,7 @@ export async function sendMagicLink(
     `INSERT INTO magic_links (email, token_hash, expires_at, code_hash) VALUES ($1, $2, $3, $4)`,
     [normalizedEmail, tokenHash, expiresAt, codeHash]
   );
+  if (config.openSignup && reasonText) await saveForLink(tokenHash, reasonText);
 
   // Build the magic link URL. It opens the asking page's origin only when that
   // is one of our own sites (client-origin.ts); anything else gets the main app.
@@ -559,14 +564,14 @@ export async function verifyMagicLink(token: string): Promise<AuthTokenPair> {
     await query('UPDATE magic_links SET used_at = NOW() WHERE id = $1', [magicLink.id]);
   }
 
-  return signInByEmail(magicLink.email);
+  return signInByEmail(magicLink.email, tokenHash);
 }
 
 /**
  * The session a spent sign-in link or sign-in code gives (1 Nov 2026: the code reuses it, so the two can never
  * sign anyone in differently). The caller has already proved the link or the code and spent it.
  */
-async function signInByEmail(email: string): Promise<AuthTokenPair> {
+async function signInByEmail(email: string, linkTokenHash: string): Promise<AuthTokenPair> {
   // Find or create the user (handle concurrent verify race condition).
   //
   // NO registration gate here. sendMagicLink already enforces assertRegistration
@@ -652,6 +657,8 @@ async function signInByEmail(email: string): Promise<AuthTokenPair> {
   // Update last active
   await updateLastActive(user.id);
 
+  if (config.openSignup) await redeemForLink(linkTokenHash, user.id);
+
   // Generate auth tokens
   return generateTokenPair(user);
 }
@@ -708,7 +715,7 @@ export async function verifySignInCode(email: string, code: string): Promise<Aut
   const link = found.rows[0];
   if (!link) throw codeWrong();
   await spendSignInCode(link, code);
-  return signInByEmail(link.email);
+  return signInByEmail(link.email, link.token_hash);
 }
 
 /**

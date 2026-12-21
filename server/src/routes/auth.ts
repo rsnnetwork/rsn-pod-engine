@@ -10,6 +10,9 @@ import * as identityService from '../services/identity/identity.service';
 import { issueReauthCode, verifyReauthCode } from '../services/identity/reauth.service';
 import { ApiResponse, ErrorCodes, REAUTH_SCOPES } from '@rsn/shared';
 import config from '../config';
+import { NotFoundError } from '../middleware/errors';
+import { becomeMember } from '../services/identity/membership.service';
+import { reasonDraftText } from '../services/reason-draft/reason-draft.schema';
 import logger from '../config/logger';
 import {
   mintPhotoLinkToken, readPhotoLinkToken, safeRedirectPath, buildOauthState, parseOauthState, applyGooglePhoto,
@@ -30,6 +33,8 @@ const magicLinkSchema = z.object({
   // 1 Nov 2026: the page to come back to after sign-in. Optional (production's client never sends it); the service
   // keeps it only when it is a path on the same site (services/identity/return-path.ts).
   redirect: z.string().max(2048).optional(),
+  // What they typed on the front page (Stefan's brief, 20 Dec 2026). In the body, never in an address.
+  reasonText: reasonDraftText.optional(),
 });
 
 const verifySchema = z.object({
@@ -55,8 +60,8 @@ router.post(
   validate(magicLinkSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { email, clientUrl, inviteCode, redirect } = req.body;
-      const result = await identityService.sendMagicLink(email, clientUrl, inviteCode, redirect);
+      const { email, clientUrl, inviteCode, redirect, reasonText } = req.body;
+      const result = await identityService.sendMagicLink(email, clientUrl, inviteCode, redirect, reasonText);
 
       const response: ApiResponse = {
         success: true,
@@ -153,6 +158,24 @@ router.post(
       const result = await verifyReauthCode(req.user!.userId, req.body.scope, req.body.code);
       const response: ApiResponse = { success: true, data: result };
       res.json(response);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ─── POST /auth/membership ──────────────────────────────────────────────────
+// An event guest becomes a member by asking (open sign-up, 20 Dec 2026). Here because a guest reaches /api/auth.
+
+router.post(
+  '/membership',
+  authenticate,
+  authLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!config.openSignup) throw new NotFoundError('Route', '/api/auth/membership');
+      await becomeMember(req.user!.userId, 'guest_home');
+      res.json({ success: true, data: { member: true } } satisfies ApiResponse);
     } catch (err) {
       next(err);
     }
