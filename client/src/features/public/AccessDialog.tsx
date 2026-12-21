@@ -89,7 +89,7 @@ export default function AccessDialog({ mode, onMode, onClose }: Props) {
           <X aria-hidden="true" />
         </button>
         <p className="font-bold">RSN</p>
-        <h2 id="access-title" tabIndex={-1} className="mb-3 mt-4 text-[32px] font-bold uppercase leading-none tracking-[-.04em] outline-none md:text-[36px]">{words.title}</h2>
+        <h2 id="access-title" tabIndex={-1} className="mb-3 mt-4 text-[32px] font-bold uppercase leading-none tracking-[-.04em] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 md:text-[36px]">{words.title}</h2>
         {reason && (
           <blockquote data-testid="access-reason" className="mb-3 max-h-[18svh] overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#f7f6f3] px-4 py-3.5 text-[16px] leading-[1.4] text-[#222] [overflow-wrap:anywhere]">{reason}</blockquote>
         )}
