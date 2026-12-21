@@ -60,7 +60,8 @@ export default function PublicLayout({ title, children }: Props) {
             <span className="relative grid h-[34px] w-[40px] place-items-center md:h-[38px] md:w-[48px]" aria-hidden="true">
               <span className="absolute left-0 top-0 h-3 w-3 border-l-2 border-t-2 border-current" />
               <span className="absolute bottom-0 right-0 h-3 w-3 border-b-2 border-r-2 border-current" />
-              <img src="/rsn-sheep.png" alt="" className="h-6 w-[30px] object-contain" />
+              {/* The file is 1920 wide: its size is on the tag too, so it never shows full size before the styles arrive. */}
+              <img src="/rsn-sheep.png" alt="" width={30} height={24} className="h-6 w-[30px] object-contain" />
             </span>
             RSN
           </Link>

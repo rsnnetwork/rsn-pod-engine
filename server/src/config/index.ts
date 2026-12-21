@@ -167,6 +167,10 @@ export const config = {
     return Number.isFinite(minutes) && minutes >= 0 ? minutes : 120;
   })(),
 
+  // The staff People workspace: prepared profiles, staff corrections and suggestions (21 Dec 2026). Dark until switched on:
+  // while off, its routes answer 404 and the client shows no sign of it.
+  staffProfiles: process.env.STAFF_PROFILES === 'true',
+
   // Computed
   isDev: (process.env.NODE_ENV || 'development') === 'development',
   isProd: process.env.NODE_ENV === 'production',

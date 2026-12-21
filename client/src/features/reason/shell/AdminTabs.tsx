@@ -4,12 +4,14 @@
 import { useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useStaffProfilesSwitch } from '@/features/staff-people/useStaffProfilesSwitch';
 import useRevealActive from './useRevealActive';
 
 export const ADMIN_TABS = [
   { to: '/admin', label: 'Dashboard', end: true },
   { to: '/admin/analytics', label: 'Analytics', end: false },
   { to: '/admin/users', label: 'Users', end: false },
+  { to: '/admin/people', label: 'People', end: false },
   { to: '/admin/pods', label: 'Pods', end: false },
   { to: '/admin/sessions', label: 'Events', end: false },
   { to: '/admin/join-requests', label: 'Join Requests', end: false },
@@ -24,9 +26,11 @@ export const ADMIN_TABS = [
 export default function AdminTabs() {
   const row = useRef<HTMLElement>(null);
   useRevealActive(row);
+  // The People workspace has a tab only where the server has it switched on (21 Dec 2026).
+  const staffPeople = useStaffProfilesSwitch();
   return (
     <nav ref={row} aria-label="Admin" className="relative -mx-[13px] mb-4 flex gap-1.5 overflow-x-auto px-[13px] min-[721px]:mx-0 min-[721px]:px-0">
-      {ADMIN_TABS.map((t) => (
+      {ADMIN_TABS.filter((t) => t.to !== '/admin/people' || staffPeople).map((t) => (
         <NavLink
           key={t.to}
           to={t.to}

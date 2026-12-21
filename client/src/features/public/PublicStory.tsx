@@ -17,7 +17,7 @@ interface Props {
 export default function PublicStory({ tag, heading, lead, actions, children }: Props) {
   return (
     <div className="mx-auto w-full max-w-[1130px] px-5 py-12 md:px-8 md:py-[clamp(54px,7vw,100px)]">
-      <img src="/rsn-sheep.png" alt="" className="float-right ml-3 w-16 md:mr-[3vw] md:w-[clamp(100px,14vw,170px)]" />
+      <img src="/rsn-sheep.png" alt="" width={64} height={49} className="float-right ml-3 h-auto w-16 md:mr-[3vw] md:w-[clamp(100px,14vw,170px)]" />
       <p className="text-[12px] font-bold uppercase tracking-[.12em] text-rsn-red-hover">{tag}</p>
       <h1 className="mb-7 mt-6 max-w-[19ch] text-balance text-[min(9.2vw,48px)] font-bold uppercase leading-[.99] tracking-[-.035em] max-md:clear-both md:text-[clamp(44px,6vw,82px)]">{heading}</h1>
       <p className="max-w-[660px] text-[clamp(17px,1.6vw,22px)] leading-[1.45] text-[#505050]">{lead}</p>

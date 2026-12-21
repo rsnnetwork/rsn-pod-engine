@@ -35,6 +35,7 @@ export interface PublicConfig {
   calendar: { enabled: boolean; providers: CalendarProvider[] };
   /** Anyone may join, and the public pages show. Left out by a server from before it. */
   openSignup?: boolean;
+  staffProfiles: boolean;
 }
 
 /** DELETE /api/calendar/connections/:provider. */

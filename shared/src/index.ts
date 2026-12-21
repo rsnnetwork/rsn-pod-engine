@@ -452,3 +452,15 @@ import {
 export const OPEN_TIME_LEAST_MIN = _OPEN_TIME_LEAST_MIN;
 export const TIME_STEP_MIN = _TIME_STEP_MIN;
 export const openMinutesLeft = _openMinutesLeft;
+// The staff People workspace (21 Dec 2026): VALUES the client uses, so each gets its own named export.
+export * from './types/staff-people';
+export * from './staff/person-fields';
+import {
+  PERSON_FIELDS as _PERSON_FIELDS, PERSON_FACT_FIELDS as _PERSON_FACT_FIELDS, PERSON_INTENTION_FIELDS as _PERSON_INTENTION_FIELDS,
+  cleanPersonValue as _cleanPersonValue, samePersonValue as _samePersonValue,
+} from './staff/person-fields';
+export const PERSON_FIELDS = _PERSON_FIELDS;
+export const PERSON_FACT_FIELDS = _PERSON_FACT_FIELDS;
+export const PERSON_INTENTION_FIELDS = _PERSON_INTENTION_FIELDS;
+export const cleanPersonValue = _cleanPersonValue;
+export const samePersonValue = _samePersonValue;

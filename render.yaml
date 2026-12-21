@@ -127,6 +127,9 @@ services:
       # so switching it on there never drifts from this file. Unset means off.
       - key: CALENDAR_SYNC
         sync: false
+      # The staff People workspace (21 Dec 2026). Off unless exactly "true"; unset means off.
+      - key: STAFF_PROFILES
+        sync: false
       - key: CALENDAR_TOKEN_KEY
         sync: false
       - key: CALENDAR_REDIRECT_BASE

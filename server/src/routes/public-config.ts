@@ -7,8 +7,8 @@
 
 import { Router, Request, Response } from 'express';
 import type { ApiResponse, PublicConfig } from '@rsn/shared';
-import { publicConfigLimiter } from '../middleware/rateLimit';
 import config from '../config';
+import { publicConfigLimiter } from '../middleware/rateLimit';
 import { calendarSyncState } from '../services/calendar-sync/settings';
 
 const router = Router();
@@ -18,6 +18,7 @@ router.get('/', publicConfigLimiter, (_req: Request, res: Response) => {
   const data: PublicConfig = {
     calendar: { enabled, providers },
     openSignup: config.openSignup === true,
+    staffProfiles: config.staffProfiles,
   };
   res.json({ success: true, data } satisfies ApiResponse);
 });

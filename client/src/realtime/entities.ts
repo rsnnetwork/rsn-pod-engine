@@ -126,6 +126,8 @@ export const E = {
   // Admin
   adminPods: 'admin:pods',
   adminSessions: 'admin:sessions',
+  /** The staff People workspace (21 Dec 2026): prepared profiles, follow-ups, corrections and suggestions. */
+  adminPeople: 'admin:people',
   adminUsers: 'admin:users',
   adminJoinRequests: 'admin:join-requests',
   /** Asks for a new circle (Ben field test, 13 Nov 2026): the admins' review queue. */

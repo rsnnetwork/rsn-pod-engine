@@ -98,6 +98,8 @@ import calendarSyncRoutes from './routes/calendar-sync';
 import publicConfigRoutes from './routes/public-config';
 import publicEventRoutes from './routes/public-events';
 import reasonDraftRoutes from './routes/reason-drafts';
+import staffPeopleRoutes from './routes/staff-people';
+import myProfileReviewRoutes from './routes/my-profile-review';
 import { logCalendarSyncState } from './services/calendar-sync/settings';
 import scheduleRoutes from './routes/schedule';
 import eventImageRoutes from './routes/event-image';
@@ -398,6 +400,8 @@ app.use('/api/sessions', eventReportRoutes); // The organisers' event report and
 app.use('/api/join-requests', joinRequestRoutes);
 // An admin's sample of the daily and weekly emails, to their own address (22 Nov 2026).
 app.use('/api/admin/notification-email', notificationEmailAdminRoutes);
+app.use('/api/admin/people', staffPeopleRoutes); // The staff People workspace; 404 until STAFF_PROFILES is on (21 Dec 2026)
+app.use('/api/me', myProfileReviewRoutes); // The member's side of it: a profile prepared for them, corrections, suggestions
 app.use('/api/admin', adminRoutes);
 // Task E2 — admin per-user inspection API (onboarding, conversations, interactions).
 app.use('/api/admin', adminInspectRoutes);

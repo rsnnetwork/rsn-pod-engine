@@ -4,7 +4,7 @@
 // that type fail; the insert sits in a best-effort catch, so nothing shows except a warning in the log. That is how
 // circle invites went without a bell from migration 090 on, until 118 added the type. This test reads every
 // notification insert in server/src and fails when a type it writes is not in the latest definition of the list
-// (the highest-numbered migration that restates it: 145 since Part 3 Task 3), so the next type to be added without a
+// (the highest-numbered migration that restates it: 175 since the staff People workspace), so the next type to be added without a
 // migration fails here, before it ships.
 
 import * as fs from 'fs';
@@ -162,11 +162,11 @@ describe('every notification type the server inserts is allowed by notifications
     expect(new Set(scanned.flatMap((s) => s.types)).size).toBeGreaterThanOrEqual(18);
   });
 
-  it("reads the latest definition of the list: 157, which restates 145's list (135's, 118's, the event bells and the waiting-list bell) and adds the two circle request bells", () => {
-    expect(path.basename(latestAllowlistMigration())).toBe('157_circle_requests_and_invite_only.sql');
+  it("reads the latest definition of the list: 175, which restates 157's list (145's and the two circle request bells) and adds the profile bell", () => {
+    expect(path.basename(latestAllowlistMigration())).toBe('175_staff_people.sql');
     expect(allowed).toEqual(expect.arrayContaining([
       'circle_invite', 'event_cancelled', 'event_reminder', 'event_rescheduled', 'event_schedule_changed',
-      'event_waitlist_promoted', 'circle_request', 'circle_request_answered',
+      'event_waitlist_promoted', 'circle_request', 'circle_request_answered', 'profile_update',
     ]));
   });
 

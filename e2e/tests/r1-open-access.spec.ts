@@ -181,6 +181,29 @@ test('an existing member keeps their profile and is offered the new search', asy
   expect((await pool.query('SELECT display_name, job_title, meet_other, looking_to_meet FROM users WHERE id = $1', [member.id])).rows[0]).toEqual(before);
 });
 
+test('someone staff prepared for joins by themselves: one account, their own review, and no staff note', async () => {
+  const email = mail('prepared');
+  const made = await api(host, 'POST', '/admin/people/prepared', {
+    displayName: 'Jonas Prepared', email, jobTitle: 'Head of Energy', company: 'Nordic Retail', source: 'Met at the Copenhagen event', staffNote: 'PRIVATE staff note', confirmDuplicates: true,
+  });
+  expect(made.status, made.text).toBeLessThan(300);
+  const page = await visitor();
+  const bodies: string[] = [];
+  page.on('response', (r) => { if (r.url().includes('/api/')) void r.text().then((t) => bodies.push(t)).catch(() => undefined); });
+  await typeCode(page, (await askFor(page, WORDS, email)).code);
+  await expect(page.getByTestId('said-first')).toContainText(WORDS, { timeout: 20_000 });
+  expect(await accountsOf(email)).toHaveLength(1);
+  await pool.query(`UPDATE users SET onboarding_status = 'completed', onboarding_completed = true, onboarding_version = 2, location = 'Copenhagen, Denmark' WHERE lower(email) = $1`, [email]);
+  await gotoRetry(page, `${APP}/`);
+  const review = page.getByTestId('prepared-review');
+  await review.getByRole('button', { name: 'Review it' }).click({ timeout: 20_000 });
+  await expect(review.getByTestId('prepared-field-jobTitle').getByRole('textbox')).toHaveValue('Head of Energy');
+  await fits(page, 'the review of a prepared profile');
+  await shot(page, 'prepared-review');
+  expect(bodies.join('\n')).not.toContain('PRIVATE staff note');
+  await pool.query(`DELETE FROM prepared_profiles WHERE email = $1`, [email]);
+});
+
 test('back from Google in the same tab, the words are handed over once (the return itself, without Google)', async () => {
   const google = await createTestUser(`r1-google-${RUN}`, 'member', 'not_started');
   emails.push(google.email.toLowerCase());
