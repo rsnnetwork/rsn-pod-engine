@@ -309,12 +309,12 @@ export interface EventAccessRule {
 export const EVENT_ACCESS: Record<EventVisibility, EventAccessRule> = {
   public_with_approval: {
     label: 'Public with approval',
-    summary: 'Anyone on REASON can see it and request to join; you approve each person',
+    summary: 'Shown on the public Events page. Anyone can ask to join; you approve each person',
     chip: 'Request to join',
   },
   public: {
     label: 'Public',
-    summary: 'Anyone on REASON can see it and join',
+    summary: 'Shown on the public Events page. Anyone can join',
     chip: 'Open',
   },
   private: {

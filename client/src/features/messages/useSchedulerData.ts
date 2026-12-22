@@ -1,5 +1,5 @@
 // What the scheduler shows, as the server says it: both people's saved times, the times both can still confirm, the
-// meeting, and the days on offer on the reader's own clock. The clock moves each minute, so a time that starts while
+// meeting, and the days with times on the reader's own clock. The clock moves each minute, so a time that starts while
 // the panel is open drops out.
 
 import { useEffect, useMemo, useState } from 'react';
@@ -7,12 +7,13 @@ import { useQuery } from '@tanstack/react-query';
 import { E } from '@/realtime/entities';
 import api from '@/lib/api';
 import {
-  SLOT_MINUTES, confirmable, dayKeyOf, daySlots, dayTimes, hasStarted, isSlotKey, meetingStands, upcomingDays,
+  SLOT_MINUTES, confirmable, dayKeyOf, daySlots, dayTimes, hasStarted, isSlotKey, meetingStands, pickableDay, stripDays, upcomingDays,
   type OpenCells,
 } from './scheduler-flow';
 import { schedulingKey, type Scheduling } from './scheduling-types';
 
-const DAYS_AHEAD = 7;
+/** The days always on the strip; any later one is reached with Pick a date. */
+const DAYS_SHOWN = 7;
 
 export function useSchedulerData(conversationId: string, zone: string, selectedDay: string | null) {
   const [now, setNow] = useState(() => Date.now());
@@ -31,11 +32,11 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
   });
   const data = query.data;
 
-  // The days on offer, each with every half hour it has in this zone. Built
-  // again every half hour, so late at night today gives way to tomorrow.
+  // The next days that still have a time. Built again every half hour, so
+  // late at night today gives way to tomorrow.
   const halfHour = Math.floor(now / (SLOT_MINUTES * 60_000));
-  const days = useMemo(
-    () => upcomingDays(Date.now(), zone, DAYS_AHEAD).map(dayKey => ({ dayKey, slots: daySlots(dayKey, zone) })),
+  const nextDays = useMemo(
+    () => upcomingDays(Date.now(), zone, DAYS_SHOWN),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- halfHour is the clock this list follows
     [zone, halfHour],
   );
@@ -64,17 +65,20 @@ export function useSchedulerData(conversationId: string, zone: string, selectedD
     const ahead = (k: string) => !hasStarted(k, now);
     const bothDays = new Set(confirmable(data?.overlap ?? [], now).map(k => dayKeyOf(k, zone)));
     const theirDays = new Set([...theirSet, ...open.theirsOpen].filter(ahead).map(k => dayKeyOf(k, zone)));
-    return (days.find(d => bothDays.has(d.dayKey)) ?? days.find(d => theirDays.has(d.dayKey)) ?? days[0]).dayKey;
-  }, [days, data, theirSet, open, zone, now]);
-  const day = days.find(d => d.dayKey === (selectedDay ?? autoDay)) ?? days[0];
+    const withTheirs = stripDays(nextDays, [...theirSet, ...open.theirsOpen], null, now, zone);
+    return withTheirs.find(d => bothDays.has(d)) ?? withTheirs.find(d => theirDays.has(d)) ?? nextDays[0];
+  }, [nextDays, data, theirSet, open, zone, now]);
+  // Any day up to six months ahead (22 Dec 2026); one that has gone by meanwhile gives way to the next.
+  const dayKey = selectedDay && pickableDay(selectedDay, now, zone) ? selectedDay : autoDay;
+  const halfHours = useMemo(() => daySlots(dayKey, zone), [dayKey, zone]);
   // Its half hours, and any other time on it that either of us offers or that is booked (15 Dec 2026: 18:15).
   const offered = [...savedMine, ...theirSet, ...open.mineOpen, ...open.theirsOpen, ...(bookedKey ? [bookedKey] : [])];
-  const current = { dayKey: day.dayKey, slots: dayTimes(day.slots, offered, day.dayKey, zone) };
+  const current = { dayKey, slots: dayTimes(halfHours, offered, dayKey, zone) };
   // Times that have started are not offered: nobody can meet in the past.
   const visible = current.slots.filter(k => !hasStarted(k, now));
 
   return {
-    query, data, now, days, savedMine, theirSet, open, standing, bookedKey, confirmables, current, visible,
+    query, data, now, nextDays, savedMine, theirSet, open, standing, bookedKey, confirmables, current, visible,
     /** When the server last answered: a card judges "no longer shared" only on an answer newer than itself. */
     dataUpdatedAt: query.dataUpdatedAt,
   };

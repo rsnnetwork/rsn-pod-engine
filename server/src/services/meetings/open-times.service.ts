@@ -5,7 +5,7 @@
 // conversation plus their open times, less the minutes they are already booked in another conversation. The
 // rules on times are in open-times.ts; this file reads and writes the rows and tells the screens that read them.
 
-import { ErrorCodes, canonicalTimeZone, type OpenSpan } from '@rsn/shared';
+import { ErrorCodes, MEETING_DAYS_AHEAD, canonicalTimeZone, type OpenSpan } from '@rsn/shared';
 import { query, transaction } from '../../db';
 import logger from '../../config/logger';
 import { AppError } from '../../middleware/errors';
@@ -105,7 +105,7 @@ export async function busyElsewhere(
         AND start_at < $3 + ($4::int * INTERVAL '1 day')
       ORDER BY start_at
       LIMIT 500`,
-    [userIds, conversationId, new Date(now), OPEN_TIMES_DAYS + 31],
+    [userIds, conversationId, new Date(now), MEETING_DAYS_AHEAD + 1],
   );
   const out = new Map<string, Span[]>();
   for (const id of userIds) {

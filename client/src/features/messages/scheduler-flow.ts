@@ -8,7 +8,7 @@
 // use ("Sun 25 Oct, 13:00"), with the zone named on screen.
 
 import {
-  MEETING_GRACE_MIN, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, openMinutesLeft, type InviteEmailState, type OpenSpan,
+  MEETING_DAYS_AHEAD, MEETING_GRACE_MIN, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, openMinutesLeft, type InviteEmailState, type OpenSpan,
 } from '@rsn/shared';
 import { errorMessage } from '../reason/errors';
 import { bookedSentence } from '../../components/calendar/invite-words';
@@ -146,6 +146,29 @@ export function upcomingDays(now: number, zone: string, count: number): string[]
     if (daySlots(day, zone).some((k) => !hasStarted(k, now))) out.push(day);
   }
   return out;
+}
+
+/** The first and last day a date can be picked from: today (late at night, tomorrow) to about six months on. */
+export function dateRange(now: number, zone: string): { first: string; last: string } {
+  return { first: upcomingDays(now, zone, 1)[0], last: addDays(dayKeyOf(now, zone), MEETING_DAYS_AHEAD - 1) };
+}
+
+/** A date the picker may open. Its field holds half-typed years ("0002-01-14") while someone types. */
+export function pickableDay(dayKey: string, now: number, zone: string): boolean {
+  const { first, last } = dateRange(now, zone);
+  return DAY_KEY_RE.test(dayKey) && dayKey >= first && dayKey <= last;
+}
+
+/**
+ * The days on the strip: the next seven, then every later day that has a time on it or is open on screen, in order. A
+ * time offered for a day in March is on the other person's strip too, or they would never know to look there.
+ */
+export function stripDays(next: readonly string[], times: Iterable<string>, open: string | null, now: number, zone: string): string[] {
+  const last = next[next.length - 1];
+  const later = new Set<string>();
+  for (const k of times) if (isSlotKey(k) && !hasStarted(k, now)) later.add(dayKeyOf(k, zone));
+  if (open) later.add(open);
+  return [...next, ...[...later].filter((d) => d > last).sort()];
 }
 
 // ---- words for times ---------------------------------------------------------------------------------------------

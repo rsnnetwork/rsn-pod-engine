@@ -127,6 +127,10 @@ services:
       # so switching it on there never drifts from this file. Unset means off.
       - key: CALENDAR_SYNC
         sync: false
+      # Open sign-up and the public front page, How it works, Events and About (Stefan's yes, 21 Dec 2026). Exactly "true"
+      # turns them on; unset means joining needs approval, as before.
+      - key: OPEN_SIGNUP
+        sync: false
       # The staff People workspace (21 Dec 2026). Off unless exactly "true"; unset means off.
       - key: STAFF_PROFILES
         sync: false

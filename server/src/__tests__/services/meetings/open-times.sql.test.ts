@@ -131,6 +131,23 @@ suite('open meeting times on a real Postgres (one rolled-back transaction)', () 
     await sql(`DELETE FROM meeting_availability WHERE conversation_id = $1`, [conv.anaCleo]);
   });
 
+  it('a meeting months ahead keeps that time too: nobody else can book Ana then (22 Dec 2026)', async () => {
+    // 20:00 is outside Ana's open times, so only the picks make it bookable. 45 days was as far as bookings were read.
+    const far = `${new Date(Date.now() + 170 * 86_400_000).toISOString().slice(0, 10)}T20:00:00Z`;
+    await setAvailability(conv.anaCleo, ids.cleo, [far]);
+    await sql(`INSERT INTO meeting_availability (conversation_id, user_id, window_key) VALUES ($1, $2, $3)`, [conv.anaCleo, ids.ana, far]);
+    await sql(
+      `INSERT INTO meetings (conversation_id, user_a_id, user_b_id, start_at, duration_min, status, kind, source, confirmed_by) VALUES ($1, LEAST($2::uuid, $3::uuid), GREATEST($2::uuid, $3::uuid), $4, 30, 'scheduled', 'video', 'scheduled', $2)`,
+      [conv.anaBen, ids.ana, ids.ben, far],
+    );
+    const view = await getScheduling(conv.anaCleo, ids.ana);
+    expect(view.busy).toContain(far);
+    expect(view.overlap).not.toContain(far);
+    await expect(book(conv.anaCleo, ids.cleo, far)).rejects.toMatchObject({ statusCode: 409, code: 'MEETING_TIME_NOT_SHARED' });
+    await sql(`DELETE FROM meetings WHERE conversation_id = $1 AND start_at = $2`, [conv.anaBen, far]);
+    await sql(`DELETE FROM meeting_availability WHERE conversation_id = $1`, [conv.anaCleo]);
+  });
+
   it('a time Cleo offers that Ana does not is not bookable by Cleo', async () => {
     await expect(book(conv.anaCleo, ids.cleo, `${day}T20:00:00Z`)).rejects.toMatchObject({ statusCode: 409 });
   });

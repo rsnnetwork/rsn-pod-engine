@@ -5,7 +5,7 @@ import { PERSON_FIELDS, cleanPersonValue, type MyPreparedProfile, type PersonFie
 import { useConfirm } from '@/hooks/useConfirm';
 import { useToastStore } from '@/stores/toastStore';
 import { failureText } from '../people-text';
-import { ReviewButton, ReviewCard, ReviewNote, WordsBox } from './review-ui';
+import { ReviewButton, ReviewCard, ReviewNote, ReviewSource, WordsBox } from './review-ui';
 import { useAnswerPrepared } from './useProfileReview';
 
 type Draft = Record<string, { use: boolean; value: string }>;
@@ -43,8 +43,7 @@ export default function PreparedReviewCard({ prepared }: { prepared: MyPreparedP
   return (
     <ReviewCard kicker="Only you see this" title="We prepared a profile for you" testId="prepared-review">
       <ReviewNote>
-        {prepared.fields.length ? 'Keep what is right, change what is not, or discard it all. ' : 'It matches what you already have. '}
-        Where it came from: {prepared.source}
+        {prepared.fields.length ? 'Keep what is right, change what is not, or discard it all.' : 'It matches what you already have.'}
       </ReviewNote>
       {!open ? (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -81,6 +80,7 @@ export default function PreparedReviewCard({ prepared }: { prepared: MyPreparedP
           </div>
         </>
       )}
+      <ReviewSource source={prepared.source} />
       {answer.isError && <ReviewNote alert>{failureText(answer.error)}</ReviewNote>}
       {confirmDialog}
     </ReviewCard>

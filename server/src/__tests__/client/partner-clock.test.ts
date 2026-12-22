@@ -136,9 +136,10 @@ describe("the partner's time on screen", () => {
 
   it('the scheduler says where they are, under the line that names the reader\'s own zone', () => {
     const panel = part('MeetingScheduler.tsx');
-    expect(panel).toMatch(/data-testid="scheduler-zone">\{zoneLine\(zone, now\)\}<\/p>\s*<SchedulerZoneNotes [^>]*partner=\{partner\}/);
+    expect(panel).toMatch(/data-testid="scheduler-zone">\{zoneLine\(zone, shownAt\)\}<\/p>\s*<SchedulerZoneNotes [^>]*partner=\{partner\}/);
     // The gap is read on the day on screen (its first time still ahead), so a clock change moves it with the day.
-    expect(panel).toMatch(/at=\{visible\[0\] \? Date\.parse\(visible\[0\]\) : now\}/);
+    expect(panel).toMatch(/const shownAt = visible\[0\] \? Date\.parse\(visible\[0\]\) : now;/);
+    expect(panel).toMatch(/<SchedulerZoneNotes [^>]*at=\{shownAt\}/);
     const notes = part('SchedulerZoneNotes.tsx');
     expect(notes).toMatch(/partnerZoneLine\(zone, partner, at\)/);
     expect(notes).toMatch(/data-testid="scheduler-partner-zone"/);

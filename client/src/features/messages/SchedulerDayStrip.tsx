@@ -1,6 +1,8 @@
-// The days on offer (the next 7 that still have a time), "Sun" over "25 Oct"; a dot shows where picks already are:
+// The next 7 days that still have a time, then any later day with a time on it or picked by date (22 Dec 2026), "Sun"
+// over "25 Oct"; a dot shows where picks already are:
 // green where you both can, red where only you, grey where only they.
 
+import { useEffect, useRef } from 'react';
 import { dayParts } from './scheduler-flow';
 
 interface Props {
@@ -14,8 +16,19 @@ interface Props {
 }
 
 export default function SchedulerDayStrip({ days, current, mine, theirs, dayOf, onSelect }: Props) {
+  const strip = useRef<HTMLDivElement>(null);
+  // The open day is always in sight. Only the strip moves, never the panel or the thread around it.
+  useEffect(() => {
+    const box = strip.current;
+    const day = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!box || !day) return;
+    const frame = box.getBoundingClientRect();
+    const at = day.getBoundingClientRect();
+    if (at.left < frame.left) box.scrollLeft -= frame.left - at.left + 4;
+    else if (at.right > frame.right) box.scrollLeft += at.right - frame.right + 4;
+  }, [current, days.length]);
   return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Day">
+    <div ref={strip} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Day">
       {days.map(dayKey => {
         const onDay = (k: string) => dayOf.get(k) === dayKey;
         const both = [...mine].some(k => onDay(k) && theirs.has(k));

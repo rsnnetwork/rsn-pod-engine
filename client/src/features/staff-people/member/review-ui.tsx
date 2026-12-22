@@ -27,6 +27,15 @@ export function ReviewNote({ children, alert }: { children: ReactNode; alert?: b
   return <p role={alert ? 'alert' : undefined} className={cn('mt-2 text-[14px] leading-relaxed [overflow-wrap:anywhere]', alert ? 'text-[#b42318]' : 'text-[#505762]')}>{children}</p>;
 }
 
+/** Why the team wrote something and where it came from: there for whoever looks, never the point of the card (Stefan, 21 Dec 2026: "yes, but subtle"). */
+export function ReviewSource({ reason, source }: { reason?: string; source: string }) {
+  return (
+    <p className="mt-3 text-[12px] leading-snug text-[#646a77] [overflow-wrap:anywhere]" data-testid="review-source">
+      {reason && <>Why: {reason}<br /></>}From: {source}
+    </p>
+  );
+}
+
 export function WordsBox({ label, long, value, max, onChange }: { label: string; long?: boolean; value: string; max: number; onChange: (v: string) => void }) {
   const box = 'mt-1.5 w-full min-h-[44px] rounded-[11px] border border-reason-line bg-white px-3 py-2.5 text-[16px] text-reason-ink focus:outline-none focus:ring-2 focus:ring-reason-ink md:text-[14px]';
   return long

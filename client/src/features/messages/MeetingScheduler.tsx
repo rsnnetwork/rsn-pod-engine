@@ -13,8 +13,9 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useToastStore } from '@/stores/toastStore';
 import { useAuthStore } from '@/stores/authStore';
-import { cellLabels, dayKeyOf, dayTimes, hasStarted, isMeetingOver, partnerTime, viewerZone, zoneLine, zoneName, type PartnerClock } from './scheduler-flow';
+import { cellLabels, dayKeyOf, dayTimes, hasStarted, isMeetingOver, partnerTime, stripDays, viewerZone, zoneLine, zoneName, type PartnerClock } from './scheduler-flow';
 import SchedulerConfirmCard from './SchedulerConfirmCard';
+import SchedulerDatePicker from './SchedulerDatePicker';
 import SchedulerDayStrip from './SchedulerDayStrip';
 import SchedulerLoadState from './SchedulerLoadState';
 import SchedulerMeetingSummary from './SchedulerMeetingSummary';
@@ -91,6 +92,8 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
   const hint = unsaved
     ? 'Sending tells them when you are free.'
     : confirmables.length > 0 ? 'Tap a green time to confirm it.' : 'Tap the times that suit you, then send.';
+  // The zone is the one of the day on screen: clocks change between now and a day months ahead.
+  const shownAt = visible[0] ? Date.parse(visible[0]) : now;
   const offered = [new Set([...mine, ...open.mineOpen]), new Set([...theirSet, ...open.theirsOpen])]; // open times too
   return (
     <div
@@ -145,29 +148,26 @@ const MeetingScheduler = forwardRef<SchedulerHandle, SchedulerProps>(function Me
 
       <div className="space-y-2">
         <p className="text-[11px] text-gray-600">Tap the times you are free. Green means you both can.</p>
-        <p className="text-[11px] font-medium text-gray-700" data-testid="scheduler-zone">{zoneLine(zone, now)}</p>
-        <SchedulerZoneNotes zone={zone} ownZone={ownZone} partner={partner} now={now} at={visible[0] ? Date.parse(visible[0]) : now} />
+        <p className="text-[11px] font-medium text-gray-700" data-testid="scheduler-zone">{zoneLine(zone, shownAt)}</p>
+        <SchedulerZoneNotes zone={zone} ownZone={ownZone} partner={partner} now={now} at={shownAt} />
         <SchedulerCalendarLine state={calendar} />
         <SchedulerOpenTimesLine theirsOpen={open.theirsOpen.size > 0} hasOpenTimes={data.hasOpenTimes === true} />
         <SchedulerDayStrip
-          days={model.days.map(d => d.dayKey)}
+          days={stripDays(model.nextDays, [...mine, ...offered[1], ...(bookedKey ? [bookedKey] : [])], current.dayKey, now, zone)}
           current={current.dayKey}
           mine={offered[0]} theirs={offered[1]}
           dayOf={new Map([...offered[0], ...offered[1]].map(k => [k, dayKeyOf(k, zone)] as const))}
           onSelect={setSelectedDay}
         />
+        <SchedulerDatePicker dayKey={current.dayKey} now={now} zone={zone} onPick={setSelectedDay} />
         <SchedulerSlotGrid
           gridRef={gridRef}
           dayKey={current.dayKey}
           slots={visible}
           labels={cellLabels(visible, zone)}
           partnerLines={visible.map(k => partnerTime(k, zone, partner))}
-          mine={mine}
-          saved={saved}
-          theirs={theirSet}
-          booked={bookedKey}
-          flashKey={flashKey}
-          onPress={pressCell}
+          mine={mine} saved={saved} theirs={theirSet} booked={bookedKey}
+          flashKey={flashKey} onPress={pressCell}
           busy={calendar.busyKeys} open={open}
         />
         <p className="text-[11px] text-gray-500">Scroll the times for earlier or later in the day.</p>

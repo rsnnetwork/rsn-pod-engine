@@ -16,7 +16,7 @@ import config from '../../config';
 import logger from '../../config/logger';
 import { AppError, ConflictError, NotFoundError } from '../../middleware/errors';
 import {
-  ErrorCodes, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, canonicalTimeZone, openMinutesLeft, type InviteEmailState, type OpenSpan,
+  ErrorCodes, MEETING_DAYS_AHEAD, OPEN_TIME_LEAST_MIN, TIME_STEP_MIN, canonicalTimeZone, openMinutesLeft, type InviteEmailState, type OpenSpan,
 } from '@rsn/shared';
 import * as dmService from './dm.service';
 import { REQUEST_MESSAGE_MAX } from '../poke/request-message';
@@ -32,7 +32,7 @@ import { emitScheduleChanged, lockPeople, scheduleExtras, type ScheduleExtras } 
 
 export const DAYPARTS = ['morning', 'afternoon', 'evening'] as const;
 export type Daypart = typeof DAYPARTS[number];
-export const HORIZON_DAYS = 30; // selections allowed today..today+30
+export const HORIZON_DAYS = MEETING_DAYS_AHEAD; // selections allowed today..today+180 (30 until 22 Dec 2026)
 
 const WINDOW_RE = /^(\d{4})-(\d{2})-(\d{2}):(morning|afternoon|evening)$/;
 // 9 Sep 2026 (Stefan): concrete 30-minute slots stored as UTC instants, so two

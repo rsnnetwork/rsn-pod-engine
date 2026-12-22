@@ -6,6 +6,9 @@ export const TIME_STEP_MIN = 5;
 /** The shortest open time, and the shortest piece of one worth offering. */
 export const OPEN_TIME_LEAST_MIN = 10;
 
+/** How far ahead a meeting can be offered or booked: about six months (Shradha, 22 Dec 2026: "meetings after months"). */
+export const MEETING_DAYS_AHEAD = 180;
+
 /** One stretch of open time, as instants ("2026-12-21T17:00:00Z"). A meeting booked on it stays inside it. */
 export interface OpenSpan { from: string; to: string }
 

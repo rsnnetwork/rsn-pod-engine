@@ -16,9 +16,11 @@ import {
   dayKeyOf, dayLabel, dayParts,
   daySlots, isMeetingOver, isSlotKey, isTimeNotShared, meetingLength, meetingStands, saveMessage, saveOutcome,
   STARTED_TIME, cardBlock, cardClosedText, isOwnConfirm, lastingRefusal, localizeMeetingText, sameMeeting,
-  slotLabel, slotTime, typedSlot, upcomingDays, whenWithZone, zoneLine, zoneName,
+  dateRange, pickableDay, slotLabel, slotTime, stripDays, typedSlot, upcomingDays, whenWithZone, zoneLine, zoneName,
   type SchedulingLike,
 } from '../../../../client/src/features/messages/scheduler-flow';
+
+import { isValidWindowKey } from '../../services/dm/meeting-windows.service';
 
 const CPH = 'Europe/Copenhagen';
 const NYC = 'America/New_York';
@@ -120,6 +122,39 @@ describe('the days on offer', () => {
     expect(dayKeyOf('2026-10-24T22:30:00Z', 'UTC')).toBe('2026-10-24');
     expect(addDays('2026-10-31', 1)).toBe('2026-11-01');
     expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
+  });
+});
+
+describe('a date months ahead (Shradha, 22 Dec 2026)', () => {
+  const NOW = at('2026-12-22T11:00:00Z');
+  const next = upcomingDays(NOW, CPH, 7);
+
+  it('can be picked from today to about six months on, and nothing outside that', () => {
+    expect(dateRange(NOW, CPH)).toEqual({ first: '2026-12-22', last: '2027-06-19' });
+    expect(['2026-12-22', '2027-03-14', '2027-06-19'].map((d) => pickableDay(d, NOW, CPH))).toEqual([true, true, true]);
+    expect(['2026-12-21', '2027-06-20', '0002-01-14', '', 'soon'].map((d) => pickableDay(d, NOW, CPH))).toEqual([false, false, false, false, false]);
+  });
+
+  it('starts tomorrow once today has no time left', () => {
+    expect(dateRange(at('2026-12-22T22:40:00Z'), CPH).first).toBe('2026-12-23');
+  });
+
+  it('every half hour of the last day is one the server takes', () => {
+    const { last } = dateRange(NOW, CPH);
+    for (const zone of [CPH, NYC, 'Asia/Kathmandu', 'Pacific/Kiritimati']) {
+      const day = dateRange(NOW, zone).last;
+      expect(daySlots(day, zone).every((k) => isValidWindowKey(k, new Date(NOW)))).toBe(true);
+    }
+    expect(isValidWindowKey(daySlots(addDays(last, 3), CPH)[0], new Date(NOW))).toBe(false);
+  });
+
+  it('a later day joins the strip for as long as it has a time on it or is open, once and in order', () => {
+    const march = '2027-03-14T09:00:00Z';
+    const january = '2027-01-14T09:00:00Z';
+    expect(stripDays(next, [], null, NOW, CPH)).toEqual(next);
+    expect(stripDays(next, [march, january, january, '2026-12-24T09:00:00Z', '2026-12-20T09:00:00Z'], '2027-02-01', NOW, CPH))
+      .toEqual([...next, '2027-01-14', '2027-02-01', '2027-03-14']);
+    expect(stripDays(next, [march], next[2], NOW, CPH)).toEqual([...next, '2027-03-14']);
   });
 });
 
@@ -571,7 +606,7 @@ describe('the scheduler on screen', () => {
 
   it('names the time zone over the times', () => {
     expect(container()).toMatch(/data-testid="scheduler-zone"/);
-    expect(container()).toMatch(/zoneLine\(zone, now\)/);
+    expect(container()).toMatch(/zoneLine\(zone, shownAt\)/);
   });
 
   it('keeps the length and Video or Audio inside the confirm card, the only place they are used', () => {

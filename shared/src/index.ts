@@ -447,10 +447,11 @@ export const somethingMissing = _somethingMissing;
 // Open meeting times (15 Dec 2026): VALUES the client uses, so each gets its own named export (see OPENINGS above).
 export * from './types/open-times';
 import {
-  OPEN_TIME_LEAST_MIN as _OPEN_TIME_LEAST_MIN, TIME_STEP_MIN as _TIME_STEP_MIN, openMinutesLeft as _openMinutesLeft,
+  MEETING_DAYS_AHEAD as _MEETING_DAYS_AHEAD, OPEN_TIME_LEAST_MIN as _OPEN_TIME_LEAST_MIN, TIME_STEP_MIN as _TIME_STEP_MIN, openMinutesLeft as _openMinutesLeft,
 } from './types/open-times';
 export const OPEN_TIME_LEAST_MIN = _OPEN_TIME_LEAST_MIN;
 export const TIME_STEP_MIN = _TIME_STEP_MIN;
+export const MEETING_DAYS_AHEAD = _MEETING_DAYS_AHEAD;
 export const openMinutesLeft = _openMinutesLeft;
 // The staff People workspace (21 Dec 2026): VALUES the client uses, so each gets its own named export.
 export * from './types/staff-people';
