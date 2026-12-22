@@ -132,14 +132,13 @@ describe('Phase 1 — SPA navigation + name-fallback architecture', () => {
       expect(block).toMatch(/console\.warn|addToast/);
     });
 
-    it('SessionDetailPage auto-register surfaces non-idempotent errors via toast', () => {
+    it('SessionDetailPage Register surfaces its errors via toast', () => {
       const src = readClient('features/sessions/SessionDetailPage.tsx');
-      // The auto-register useEffect should call addToast on real errors,
+      // Register (the page's only register since 22 Dec 2026) should call addToast on real errors,
       // not be a bare `.catch(() => {})`.
-      const idx = src.indexOf("api.post(`/sessions/${sessionId}/register`).then");
+      const idx = src.indexOf("api.post(`/sessions/${sessionId}/register`");
       expect(idx).toBeGreaterThan(-1);
-      // Up to the effect's end (the review I1 guard for an answer that comes back after the page moved made it longer).
-      const block = src.slice(idx, src.indexOf('.finally(', idx));
+      const block = src.slice(src.indexOf('onError:', idx), src.indexOf('onSettled:', idx));
       expect(block).not.toMatch(/\.catch\(\(\)\s*=>\s*\{\s*\/?\*[^*]*\*\/\s*\}\)/);
       expect(block).toMatch(/addToast/);
     });

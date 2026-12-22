@@ -93,8 +93,8 @@ describe('Register asks for the waiting list only when the event is full', () =>
     expect(page).toContain('api.post(`/sessions/${sessionId}/register`, registerBodyWith(registerBody(access), choices))');
     expect(page).toContain('const position = waitlistedPosition(res);');
     expect(page).toContain('addToast(WAITLIST_COPY.joinedToast(position), \'info\')');
-    // The auto-register on opening never asks for the line (the server never auto-registers onto a full event).
-    expect(page).toContain('api.post(`/sessions/${sessionId}/register`).then(');
+    // Opening the page registers nobody (22 Dec 2026): Register's is the only register on the page.
+    expect(page.split('api.post(`/sessions/${sessionId}/register`')).toHaveLength(2);
   });
 
   it('waitlistedPosition: only a 202 that says waitlisted', () => {
@@ -190,8 +190,8 @@ describe('the page of someone still on the line reads nothing that refuses them'
     expect(page).not.toMatch(/\/state[`'"]/);
   });
 
-  it('the open-page registration meeting a full event reads the event again, with no error toast', () => {
-    expect(page).toContain("if (code === 'SESSION_FULL') return void qc.invalidateQueries({ queryKey: ['session', sessionId] });");
+  it('Register meeting a full event has its own answer, not the general error', () => {
+    expect(page).toContain("} else if (errCode === 'SESSION_FULL') {");
   });
 });
 

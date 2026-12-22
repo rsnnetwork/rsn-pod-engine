@@ -112,7 +112,7 @@ describe('Realtime migration Phase 3 — client meta.entities', () => {
     it('SessionsPage.tsx imports E and tags my-sessions/my-pods', () => {
       const src = readClient('features/sessions/SessionsPage.tsx');
       expect(src).toMatch(/from\s*['"]@\/realtime\/entities['"]/);
-      const sessionsBlock = src.slice(src.indexOf("queryKey: ['my-sessions']"));
+      const sessionsBlock = src.slice(src.indexOf("queryKey: ['my-sessions', 'page']"));
       expect(sessionsBlock).toMatch(/meta:\s*\{\s*entities:[\s\S]{0,200}E\.userSessions\(currentUserId\)/);
       const podsBlock = src.slice(src.indexOf("queryKey: ['my-pods']"));
       expect(podsBlock).toMatch(/meta:\s*\{\s*entities:[\s\S]{0,200}E\.userPods\(currentUserId\)/);
