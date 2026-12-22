@@ -42,6 +42,7 @@ import { processPendingJobs } from './services/post-event-message/post-event-mes
 import { processMeetingReminders } from './services/meetings/meeting-reminder.worker';
 import { processEnrichmentRetries, ENRICH_RETRY_INTERVAL_MS } from './services/onboarding/enrichment-retry.worker';
 import { closeOverdueEvents, OVERDUE_EVENT_INTERVAL_MS } from './services/session/overdue-events';
+import { processEventSeries, EVENT_SERIES_INTERVAL_MS } from './services/session/event-series.worker';
 import { processEventReminders, EVENT_REMINDER_INTERVAL_MS } from './services/session/event-reminder.worker';
 import { processDueNotificationEmails } from './services/notification-email/notification-email.service';
 import { processDailyDigests, processWeeklyDigests, DIGEST_INTERVAL_MS } from './services/notification-email/notification-digest.service';
@@ -89,6 +90,7 @@ import eventChatRoutes from './routes/event-chat';
 import eventAuditRoutes from './routes/event-audit';
 import eventLifecycleRoutes from './routes/event-lifecycle';
 import eventGroupRoutes from './routes/event-groups';
+import eventRepeatRoutes from './routes/event-repeat';
 import eventQuestionRoutes from './routes/event-questions';
 import eventAdmissionRoutes from './routes/event-admission';
 import eventWaitlistRoutes from './routes/event-waitlist';
@@ -382,6 +384,7 @@ app.use('/api/sessions', postEventMessageRoutes); // Post-event broadcast messag
 app.use('/api/sessions', eventChatRoutes); // An event's chat, kept as it was sent: /api/sessions/:id/chat
 app.use('/api/sessions', eventAuditRoutes); // An event's audit trail for its organisers: /api/sessions/:id/audit
 app.use('/api/sessions', eventLifecycleRoutes); // Publish, unpublish, cancel, archive, delete for good: /api/sessions/:id/<step>
+app.use('/api/sessions', eventRepeatRoutes); // A monthly event's repeating: /api/sessions/:id/repeat
 app.use('/api/sessions', eventGroupRoutes); // An event's matching groups and round rules: /api/sessions/:id/groups
 app.use('/api/sessions', eventQuestionRoutes); // An event's extra matching questions: /api/sessions/:id/questions (Part 3 Task 5)
 app.use('/api/sessions', eventAdmissionRoutes); // Who gets a place: /api/sessions/:id/admission/* (Part 2 Task 4)
@@ -506,6 +509,13 @@ async function start(): Promise<void> {
       }, EVENT_REMINDER_INTERVAL_MS);
       logger.info({ mode: config.eventComms }, 'Event reminders started');
     }
+
+    // Monthly events (22 Dec 2026): adds the next dates and rings members once about each day. Both are claimed in the
+    // database, so several instances running it make a date and tell a person once.
+    setInterval(() => {
+      processEventSeries().catch(err =>
+        logger.error({ err }, 'Monthly event cycle failed'));
+    }, EVENT_SERIES_INTERVAL_MS);
 
     // Member notification emails (22 Nov 2026, Stefan): every minute, each member with a queued email due has their
     // queue decided and sent as one email; every ten minutes, the next-morning "Yesterday on REASON" and Monday's

@@ -157,7 +157,10 @@ function podNotActiveSentence(status: PodStatus): string {
   return 'This pod is not open yet, so no events can be scheduled in it.';
 }
 
-export async function createSession(userId: string, input: CreateSessionInput, userRole?: UserRole): Promise<Session> {
+/** The date of a monthly series an event is (event-series.service.ts). The pair is unique, so a date is made once. */
+export interface SeriesDate { seriesId: string; day: string }
+
+export async function createSession(userId: string, input: CreateSessionInput, userRole?: UserRole, series?: SeriesDate): Promise<Session> {
   // Verify pod exists (will throw NotFoundError if not)
   const pod = await podService.getPodById(input.podId);
 
@@ -212,9 +215,9 @@ export async function createSession(userId: string, input: CreateSessionInput, u
 
   const result = await query<SessionRow>(
     `INSERT INTO sessions (id, pod_id, title, description, scheduled_at, config, host_user_id, event_format, visibility, circle_id,
-                           publication, published_at, registration_opens_at, timezone)
+                           publication, published_at, registration_opens_at, timezone${series ? ', series_id, series_day' : ''})
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-             $11, CASE WHEN $11::text = 'published' THEN NOW() END, $12, $13)
+             $11, CASE WHEN $11::text = 'published' THEN NOW() END, $12, $13${series ? ', $14, $15' : ''})
      RETURNING ${SESSION_COLUMNS}`,
     [
       sessionId,
@@ -231,6 +234,7 @@ export async function createSession(userId: string, input: CreateSessionInput, u
       publication,
       registrationOpensAt,
       timezone,
+      ...(series ? [series.seriesId, series.day] : []),
     ]
   );
 

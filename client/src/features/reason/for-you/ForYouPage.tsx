@@ -16,6 +16,7 @@ import MeetSheet from '../human/MeetSheet';
 import { cardMoveToast, type CardMove } from '../human/card-moves';
 import { statusOf } from '../human/profile-text';
 import FromTheTeam from '@/features/staff-people/member/FromTheTeam';
+import CityInvite from './CityInvite';
 import ForYouRail from './ForYouRail';
 import ReasonDraftCard from './ReasonDraftCard';
 import ForYouEmpty from './ForYouEmpty';
@@ -242,6 +243,7 @@ export default function ForYouPage() {
         </section>
         <ForYouRail nextEvent={data?.nextEvent} failed={cannotLoad} />
       </div>
+      <CityInvite />
       <MeetSheet person={meeting} onClose={() => setMeeting(null)} />
     </>
   );

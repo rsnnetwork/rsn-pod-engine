@@ -1362,3 +1362,6 @@ export const staffPeopleReadLimiter = oneBucketLimit('staff-people-read', 60 * 1
 export const staffPeopleWriteLimiter = oneBucketLimit('staff-people-write', 60 * 1000, 60);
 export const myProfileReviewReadLimiter = oneBucketLimit('my-profile-review-read', 60 * 1000, 120);
 export const myProfileReviewWriteLimiter = oneBucketLimit('my-profile-review-write', 60 * 1000, 30);
+
+/** An event page's read of its monthly repeating (22 Dec 2026). */
+export const eventRepeatReadLimiter = oneBucketLimit('event-repeat-read', 60 * 1000, 120);

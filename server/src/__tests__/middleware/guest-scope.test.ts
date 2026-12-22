@@ -107,6 +107,7 @@ import eventChatRoutes from '../../routes/event-chat';
 import eventAuditRoutes from '../../routes/event-audit';
 import eventLifecycleRoutes from '../../routes/event-lifecycle';
 import eventGroupRoutes from '../../routes/event-groups';
+import eventRepeatRoutes from '../../routes/event-repeat';
 import eventQuestionRoutes from '../../routes/event-questions';
 import eventAdmissionRoutes from '../../routes/event-admission';
 import eventWaitlistRoutes from '../../routes/event-waitlist';
@@ -139,6 +140,7 @@ const MOUNTS: Array<[string, express.Router]> = [
   ['/api/sessions', eventChatRoutes],
   ['/api/sessions', eventAuditRoutes],
   ['/api/sessions', eventLifecycleRoutes],
+  ['/api/sessions', eventRepeatRoutes],
   ['/api/sessions', eventGroupRoutes],
   ['/api/sessions', eventQuestionRoutes],
   ['/api/sessions', eventAdmissionRoutes],

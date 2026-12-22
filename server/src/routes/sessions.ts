@@ -33,7 +33,7 @@ import {
   ApiResponse, SessionStatus, UserRole, hasRoleAtLeast, EventFormat, EVENT_FORMAT_KEYS, resolveEventFormat, liveKindOf,
   EventVisibility, EVENT_VISIBILITY_KEYS, ErrorCodes, GROUP_LIMITS, isGroupKey, canonicalTimeZone,
   eventLinkNameProblem, normaliseEventLinkName,
-  type WaitlistedRegistration, type EventAnswers,
+  type CreateSessionInput, type WaitlistedRegistration, type EventAnswers,
 } from '@rsn/shared';
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../middleware/errors';
 import { query } from '../db';
@@ -41,6 +41,7 @@ import logger from '../config/logger';
 import { sendRegistrationEmail } from '../services/session/registration-email';
 import type { Server as SocketServer } from 'socket.io';
 import { eventLinkNameLimiter, matchingPresetsLimiter } from '../middleware/rateLimit';
+import { createRepeatingEvent } from '../services/session/event-series.service';
 import { checkEventLinkName } from '../services/session/event-link.service';
 import { listMatchingPresets } from '../services/matching/matching-template-choice';
 
@@ -153,6 +154,8 @@ export const createSessionSchema = z.object({
   registrationOpensAt: z.string().datetime().nullable().optional(),
   timezone: eventZoneSchema.optional(),
   linkName: eventLinkNameSchema.optional(),
+  // 22 Dec 2026 — an admin's event that repeats every month on the same weekday (event-series.service.ts).
+  repeat: z.object({ every: z.literal('month'), tellEveryone: z.boolean() }).optional(),
   config: z.object({
     eventType: z.string().optional(),
     numberOfRounds: z.number().int().min(1).max(20).optional(),
@@ -242,7 +245,10 @@ router.post(
   auditMiddleware('create_session', 'session'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const session = await sessionService.createSession(req.user!.userId, req.body, req.user!.role);
+      const { repeat, ...input } = req.body as CreateSessionInput & Pick<z.infer<typeof createSessionSchema>, 'repeat'>;
+      const session = repeat
+        ? await createRepeatingEvent(req.user!.userId, input, req.user!.role, repeat.tellEveryone)
+        : await sessionService.createSession(req.user!.userId, input, req.user!.role);
 
       // Auto-register the host as a participant
       try {

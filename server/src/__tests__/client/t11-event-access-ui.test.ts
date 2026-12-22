@@ -71,7 +71,7 @@ describe('the forms and the list', () => {
     // T13: a circle's event starts Private (the circle); every other event starts from its pod, as before.
     expect(create).toMatch(/chosenVisibility \?\? \(circle \? 'private' : defaultEventVisibility\(pod\?\.visibility\)\)/);
     // T13: plus the circle, only when the form came from one.
-    expect(create).toMatch(/create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\) \}\)/);
+    expect(create).toMatch(/create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\), \.\.\.repeatBody\(repeat, visibility\) \}\)/);
   });
 
   it('edits send the visibility only when the organiser changed it', () => {

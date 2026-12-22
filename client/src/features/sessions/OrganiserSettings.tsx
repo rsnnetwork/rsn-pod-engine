@@ -9,6 +9,7 @@ import { isEventLifecycleChip } from './statusConfig';
 import type { StatusPhase } from './statusConfig';
 import EventLifecycleActions from './lifecycle/EventLifecycleActions';
 import CallLinkCard from './CallLinkCard';
+import EventRepeatCard from './EventRepeatCard';
 import EventAdmissionCard from './admission/EventAdmissionCard';
 import EventGroupsCard from './groups/EventGroupsCard';
 import EventQuestionsCard from './questions/EventQuestionsCard';
@@ -55,6 +56,7 @@ export default function OrganiserSettings({ event, phase, mayRunEvent, isRoundsE
           cancelReason={event.cancelReason}
         />
       )}
+      <EventRepeatCard sessionId={event.id} />
       {mayRunEvent && (phase === 'pre' || phase === 'live') && <CallLinkCard sessionId={event.id} isDraft={lifecycle === 'draft'} />}
       {mayRunEvent && before && <EventAdmissionCard sessionId={event.id} title={title} />}
       {mayRunEvent && before && isRoundsEvent && <EventGroupsCard sessionId={event.id} numberOfRounds={numberOfRounds} view={groups} mayChooseOverride={mayChooseOverride} />}

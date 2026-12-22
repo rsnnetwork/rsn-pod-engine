@@ -172,7 +172,8 @@ test('never on a computer, from the home screen itself, on another page, or on t
   await expect(sheet(computer)).toHaveCount(0);
   await gotoRetry(computer, `${HOME}/settings`);
   await expect(computer.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible({ timeout: 40_000 });
-  await expect(computer.getByRole('heading', { name: 'REASON on your phone' })).toHaveCount(0);
+  await expect(computer.getByTestId('home-screen-elsewhere')).toBeVisible(); // it says to do it on the phone (22 Dec)
+  await expect(computer.getByRole('button', { name: 'Add to home screen' })).toHaveCount(0);
   await computer.getByRole('button', { name: 'Notifications', exact: true }).click();
   await expect(computer.getByTestId('bell-see-all')).toBeVisible();
   await expect(computer.getByTestId('home-screen-notice')).toHaveCount(0);

@@ -188,8 +188,8 @@ describe('the event page', () => {
   });
 
   it('Save as draft sends publication \'draft\'; Schedule Event sends the body it always did', () => {
-    expect(create).toMatch(/const saveDraft = ev\.onSubmit\(\(values\) => create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\), publication: 'draft' \}\)\);/);
-    expect(create).toMatch(/const submit = ev\.onSubmit\(\(values\) => create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\) \}\)\);/);
+    expect(create).toMatch(/const saveDraft = ev\.onSubmit\(\(values\) => create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\), \.\.\.repeatBody\(repeat, visibility\), publication: 'draft' \}\)\);/);
+    expect(create).toMatch(/const submit = ev\.onSubmit\(\(values\) => create\.mutate\(\{ \.\.\.eventBody\(values, \{ isAdmin \}\), visibility, \.\.\.\(circle \? \{ circleId: circle\.id \} : \{\}\), \.\.\.repeatBody\(repeat, visibility\) \}\)\);/);
     expect(create).toMatch(/>\s*Save as draft\s*</);
     // A draft opens on its page without the invite sheet (it takes no invites); a scheduled event as before.
     expect(create).toMatch(/if \(draft\) return navigate\(`\/sessions\/\$\{id\}`\);\s*navigate\(`\/sessions\/\$\{id\}\?invite=1`\);/);

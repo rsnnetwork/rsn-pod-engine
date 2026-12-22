@@ -28,6 +28,7 @@ import { defaultEventZone } from '@/lib/event-time';
 import { E } from '@/realtime/entities';
 import EventFormatFields, { EVENT_FIELD, EVENT_LABEL, EventTypePicker, FIELD_SCROLL_MARGINS, fieldBorder } from './EventFormatFields';
 import { useMatchingChoices } from './useMatchingChoices';
+import EventRepeatField, { repeatBody, type RepeatBody, type RepeatChoice } from './EventRepeatField';
 import EventAccessField from './EventAccessField';
 import EventLinkNameField from './EventLinkNameField';
 import {
@@ -278,6 +279,10 @@ function NewEventForm({ fixedPod, pods, isAdmin, back, circle }: FormProps) {
   const [chosenVisibility, setChosenVisibility] = useState<EventVisibility | null>(null);
   const visibility = chosenVisibility ?? (circle ? 'private' : defaultEventVisibility(pod?.visibility));
 
+  // 22 Dec 2026: an admin's event may repeat every month (not a circle's).
+  const mayRepeat = isAdmin && !circle;
+  const [repeat, setRepeat] = useState<RepeatChoice>({ on: false, tellEveryone: true });
+
   /** The filled-in title follows the type and the pod until the member writes their own. */
   function refreshTitle(nextFormat: EventFormat) {
     const auto = defaultTitle(nextFormat, podOf(getValues('podId'))?.name ?? '');
@@ -308,7 +313,7 @@ function NewEventForm({ fixedPod, pods, isAdmin, back, circle }: FormProps) {
 
   const create = useMutation({
     networkMode: 'always',
-    mutationFn: (body: NewEventBody & { visibility: EventVisibility; circleId?: string; publication?: 'draft' }) => api.post('/sessions', body),
+    mutationFn: (body: NewEventBody & { visibility: EventVisibility; circleId?: string; publication?: 'draft'; repeat?: RepeatBody }) => api.post('/sessions', body),
     onSuccess: (res, body) => {
       // Part 2 Task 11: a draft is the organisers' alone until published, so it opens without the invite sheet.
       const draft = body.publication === 'draft';
@@ -321,9 +326,9 @@ function NewEventForm({ fixedPod, pods, isAdmin, back, circle }: FormProps) {
     onError: ev.refused,
     onSettled: ev.settled,
   });
-  const submit = ev.onSubmit((values) => create.mutate({ ...eventBody(values, { isAdmin }), visibility, ...(circle ? { circleId: circle.id } : {}) }));
+  const submit = ev.onSubmit((values) => create.mutate({ ...eventBody(values, { isAdmin }), visibility, ...(circle ? { circleId: circle.id } : {}), ...repeatBody(repeat, visibility) }));
   // Part 2 Task 11: the same body kept as a draft; Schedule Event sends no publication, exactly as before.
-  const saveDraft = ev.onSubmit((values) => create.mutate({ ...eventBody(values, { isAdmin }), visibility, ...(circle ? { circleId: circle.id } : {}), publication: 'draft' }));
+  const saveDraft = ev.onSubmit((values) => create.mutate({ ...eventBody(values, { isAdmin }), visibility, ...(circle ? { circleId: circle.id } : {}), ...repeatBody(repeat, visibility), publication: 'draft' }));
   const typeLabel = pod ? POD_TYPES[pod.podType]?.label : undefined;
 
   return (
@@ -399,6 +404,7 @@ function NewEventForm({ fixedPod, pods, isAdmin, back, circle }: FormProps) {
       <Card className="animate-fade-in-up stagger-1">
         <EventAccessField value={visibility} onChange={setChosenVisibility} podName={pod?.name} podVisibility={pod?.visibility} circleName={circle?.name} />
         <EventLinkNameField className="mt-5" form={ev.form} podId={pod?.id} visibility={visibility} circleId={circle?.id} isAdmin={isAdmin} />
+        {mayRepeat && <div className="mt-5"><EventRepeatField startsAt={watch('scheduledAt')} visibility={visibility} value={repeat} onChange={setRepeat} /></div>}
       </Card>
 
       <Card className="animate-fade-in-up stagger-1">
