@@ -2,7 +2,7 @@
 // its own link, which signs a visitor in for that event only: nobody is put through the front page's question to book.
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { EVENT_FORMATS, type PublicEvent } from '@rsn/shared';
+import { EVENT_FORMATS, groupByMonth, type PublicEvent } from '@rsn/shared';
 import api from '@/lib/api';
 import { Skeleton } from '@/components/ui/Spinner';
 import { useAuthStore } from '@/stores/authStore';
@@ -18,7 +18,7 @@ function EventCard({ event }: { event: PublicEvent }) {
     <li data-testid="public-event" className="flex flex-col gap-4 border-t border-[#ddd] py-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 sm:flex-1">
         <EventImage src={event.imageUrl} className="mb-3" />
-        <h3 className="text-[20px] font-bold leading-snug tracking-[-.01em] [overflow-wrap:anywhere]">{event.title}</h3>
+        <h4 className="text-[20px] font-bold leading-snug tracking-[-.01em] [overflow-wrap:anywhere]">{event.title}</h4>
         <p className="mt-1 text-[16px]">{eventTimeLabel(event.startsAt, event.timezone)}</p>
         {local && <p className="text-[15px] text-[#505050]">{local}</p>}
         <p className="mt-1 text-[15px] text-[#505050]">
@@ -50,7 +50,12 @@ function UpcomingEvents() {
       {data?.length === 0 && (
         <p data-testid="no-events" className="border-t border-[#ddd] py-6 text-[17px] text-[#505050]">No dates are open right now. Sign up and tell us who you would like to meet, and we can look for them in the meantime.</p>
       )}
-      {!!data?.length && <ul>{data.map((e) => <EventCard key={e.path} event={e} />)}</ul>}
+      {groupByMonth(data ?? [], (e) => ({ at: e.startsAt, zone: e.timezone })).map((month) => (
+        <section key={month.key} aria-label={month.label} className="mb-6">
+          <h3 className="mb-3 text-[17px] font-bold text-[#505050]">{month.label}</h3>
+          <ul>{month.items.map((e) => <EventCard key={e.path} event={e} />)}</ul>
+        </section>
+      ))}
     </section>
   );
 }

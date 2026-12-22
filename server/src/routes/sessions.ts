@@ -40,8 +40,9 @@ import { query } from '../db';
 import logger from '../config/logger';
 import { sendRegistrationEmail } from '../services/session/registration-email';
 import type { Server as SocketServer } from 'socket.io';
-import { eventLinkNameLimiter, matchingPresetsLimiter } from '../middleware/rateLimit';
+import { eventLinkNameLimiter, eventRepeatReadLimiter, matchingPresetsLimiter } from '../middleware/rateLimit';
 import { createRepeatingEvent } from '../services/session/event-series.service';
+import { readHighlights } from '../services/session/event-highlights.service';
 import { checkEventLinkName } from '../services/session/event-link.service';
 import { listMatchingPresets } from '../services/matching/matching-template-choice';
 
@@ -83,8 +84,8 @@ async function refuseHiddenDraft(sessionId: string, userId: string, role: string
   throw new NotFoundError('Session', sessionId, "We couldn't find that event.");
 }
 
-/** Whether the event page registers this person on opening it: its audience or an invitee, who may see the event. */
-async function registersOnOpening(sessionId: string, userId: string, role: string | undefined): Promise<boolean> {
+/** Whether the event is for this person (its audience or an invitee) and they may see it. */
+async function eventIsForThem(sessionId: string, userId: string, role: string | undefined): Promise<boolean> {
   const f = await readEventAccessFacts(sessionId, userId);
   // Fix round 2: a kick is terminal. Someone the host removed from the event is never let back to its list through an
   // invite or the event's circle, as nothing else about the event lets them back.
@@ -301,6 +302,16 @@ const eventLinkNameQuerySchema = z.object({
   name: z.string().max(100).optional(),
   visibility: eventVisibilitySchema.optional(),
 }).refine((q) => !!q.podId || !!q.sessionId, { message: 'Choose the pod first.', path: ['podId'] });
+
+// ─── GET /sessions/highlights: the next monthly events every member is told of ───
+
+router.get('/highlights', authenticate, eventRepeatReadLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ success: true, data: await readHighlights(req.user!.userId) } satisfies ApiResponse);
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get(
   '/event-link-name',
@@ -820,13 +831,13 @@ router.get(
         const isPodMember = session.podId
           ? !!(await podService.getMemberRole(session.podId, req.user!.userId))
           : false;
-        // T13 fix (1 Nov 2026): the people the event page registers on opening it read it as its pod's members do, because
-        // that page registers them only once this list has loaded: the event's audience (for an event for a whole circle,
+        // T13 fix (1 Nov 2026): the people the event is for read it as its pod's members do, before they register: the
+        // event's audience (for an event for a whole circle,
         // the circle's active members, who are not in the pod) and its invitees (fix round 1), each only while they may
         // see the event. For an event with no circle the audience is exactly the pod's active members. Read only when
         // nothing above allowed.
         const allowedBefore = isHost || isParticipant || isPodMember;
-        if (!allowedBefore && !(await registersOnOpening(req.params.id, req.user!.userId, req.user!.role))) {
+        if (!allowedBefore && !(await eventIsForThem(req.params.id, req.user!.userId, req.user!.role))) {
           throw new ForbiddenError('You must be a participant or pod member to view this list');
         }
         const cohost = isHost ? null : await query(

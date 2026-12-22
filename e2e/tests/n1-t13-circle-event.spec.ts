@@ -190,10 +190,11 @@ test(`a manager schedules for the whole circle; a member outside the pod sees it
   expect(bells.rows.map((b) => b.user_id).sort()).toEqual([member!.id, plain!.id].sort());
   expect(bells.rows.every((b) => b.type === 'event_invite')).toBe(true);
 
-  // The member opens it: registered by opening it (the circle is its audience), and never added to the pod.
+  // The member opens it and presses Register (opening registers nobody), and is never added to the pod.
   await row.click();
   await mem.page.waitForURL(new RegExp(`/sessions/${sessionId}`), { timeout: 30_000 });
   await expect(mem.page.getByTestId('event-circle')).toHaveText(`For ${circleName}`, { timeout: 30_000 });
+  await mem.page.getByTestId('event-actions').getByRole('button', { name: 'Register', exact: true }).click();
   await expect(mem.page.getByText('Registered', { exact: true })).toBeVisible({ timeout: 30_000 });
   const place = await pool.query(`SELECT status FROM session_participants WHERE session_id = $1 AND user_id = $2`, [sessionId, member!.id]);
   expect(place.rows[0]?.status).toBe('registered');

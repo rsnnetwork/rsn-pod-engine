@@ -327,7 +327,7 @@ describe('Events: "Your meetings" above the events, one filter for both, kept in
   it('reads each event as a typed row: no `any` on the page', () => {
     const src = page();
     expect(src).not.toMatch(/\bany\b/);
-    expect(src).toMatch(/queryFn: \(\) => api\.get\('\/sessions'\)\.then\(r => \(r\.data\.data \?\? \[\]\) as EventRow\[\]\)/);
+    expect(src).toMatch(/queryFn: \(\) => api\.get\('\/sessions\?pageSize=100'\)\.then\(r => \(r\.data\.data \?\? \[\]\) as EventRow\[\]\)/);
     expect(src).toMatch(/const filtered = \(data \?\? \[\]\)\.filter\(\(s\) => inFilter\(s\.status, filter\)\);/);
   });
 

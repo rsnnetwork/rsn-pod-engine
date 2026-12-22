@@ -71,10 +71,10 @@ describe('an event with its own visibility', () => {
     }
   });
 
-  it('auto-registers on open only the audience and invitees (L17)', () => {
+  it('opening an event never registers anyone, its audience and invitees included (22 Dec 2026)', () => {
     expect(summariseEventAccess(f({ visibility: 'public' }), M).autoRegister).toBe(false);
-    expect(summariseEventAccess(f({ visibility: 'public', inAudience: true }), M).autoRegister).toBe(true);
-    expect(summariseEventAccess(f({ visibility: 'public', isInvited: true }), M).autoRegister).toBe(true);
+    expect(summariseEventAccess(f({ visibility: 'public', inAudience: true }), M).autoRegister).toBe(false);
+    expect(summariseEventAccess(f({ visibility: 'public', isInvited: true }), M).autoRegister).toBe(false);
   });
 
   it('someone already holding a place is never asked to request again', () => {
@@ -92,12 +92,12 @@ describe('fix round 1', () => {
     expect(canRegister(pending, M)).toMatchObject({ ok: false, code: 'EVENT_NEEDS_APPROVAL' });
   });
 
-  it('opening a NULL event registers only the pod\'s members, invitees, host and co-hosts (L17 for every event)', () => {
+  it('opening a NULL event registers nobody (22 Dec 2026)', () => {
     expect(summariseEventAccess(f({ podVisibility: 'public' }), M).autoRegister).toBe(false);
     expect(summariseEventAccess(f({ podVisibility: 'public' }), M).mode).toBe('register');
-    expect(summariseEventAccess(f({ podVisibility: 'public', inAudience: true }), M).autoRegister).toBe(true);
-    expect(summariseEventAccess(f({ podVisibility: 'public_with_approval', isInvited: true }), M).autoRegister).toBe(true);
-    expect(summariseEventAccess(f({ podVisibility: 'private', isHost: true }), M).autoRegister).toBe(true);
+    expect(summariseEventAccess(f({ podVisibility: 'public', inAudience: true }), M).autoRegister).toBe(false);
+    expect(summariseEventAccess(f({ podVisibility: 'public_with_approval', isInvited: true }), M).autoRegister).toBe(false);
+    expect(summariseEventAccess(f({ podVisibility: 'private', isHost: true }), M).autoRegister).toBe(false);
     expect(summariseEventAccess(f({ podVisibility: 'public' }), UserRole.ADMIN).autoRegister).toBe(false);
     expect(summariseEventAccess(f({ podVisibility: 'public', inAudience: true, accountActive: false }), M).autoRegister).toBe(false);
   });
@@ -111,8 +111,7 @@ describe('someone the host removed from the event (final fix wave SM2)', () => {
         expect(summariseEventAccess(removed, M).autoRegister).toBe(false);
       }
     }
-    // A pod member who still holds a place is told, as before.
-    expect(summariseEventAccess(f({ podVisibility: 'public', inAudience: true, participantStatus: 'registered' }), M).autoRegister).toBe(true);
+    expect(summariseEventAccess(f({ podVisibility: 'public', inAudience: true, participantStatus: 'registered' }), M).autoRegister).toBe(false);
   });
 
   it("keeps the access block's shape: production's client (origin/main) never reads it, and only a value changed (Part 2 Task 4 adds one field, admission, Part 3 Task 3 one more, waitlist, and neither removes any)", () => {

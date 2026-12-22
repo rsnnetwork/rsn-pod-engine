@@ -415,12 +415,18 @@ export const timeZoneLabel = _timeZoneLabel;
 
 // An event that repeats every month on the same weekday (22 Dec 2026): VALUES, exported by name as above.
 export * from './events/monthly-repeat';
+export * from './events/event-months';
 import {
   monthlyRuleOf as _monthlyRuleOf, nextMonthlyDay as _nextMonthlyDay, monthlyRuleLabel as _monthlyRuleLabel,
 } from './events/monthly-repeat';
 export const monthlyRuleOf = _monthlyRuleOf;
 export const nextMonthlyDay = _nextMonthlyDay;
 export const monthlyRuleLabel = _monthlyRuleLabel;
+
+// Events by month and a day's shared name (22 Dec 2026): VALUES, exported by name as above.
+import { groupByMonth as _groupByMonth, sharedTitle as _sharedTitle } from './events/event-months';
+export const groupByMonth = _groupByMonth;
+export const sharedTitle = _sharedTitle;
 
 // Extra matching questions for an event (10 Nov 2026 spec, Part 3 Task 5; K5): the limits, the weight, the ruling, the
 // affinity the engine scores with and the checks the server and the forms run. VALUES, so each has its own statically

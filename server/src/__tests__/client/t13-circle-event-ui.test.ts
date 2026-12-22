@@ -125,21 +125,9 @@ describe('the event page', () => {
     expect(detail).toMatch(/\{eventCircleLine\(session\.circle\.name\)\}/);
   });
 
-  // Fix round 1 (review Important 2): the page registers its audience and invitees on opening once BOTH the event and
-  // its participant list have loaded, whichever answers last (the effect used to run only on the event's arrival, so a
-  // list that came second left a circle member looking at Register), and it tries at most once per event: a failure,
-  // or a refetch of the list, never makes it try again, so it can never loop.
-  it('registers on opening whichever of the event and the participant list arrives last, and tries at most once', () => {
-    const effect = detail.slice(detail.indexOf('// Auto-register:'), detail.indexOf('const openEdit'));
-    expect(effect).toMatch(/\}, \[session\?\.id, user\?\.id, isRegistered, !!participants, access\?\.autoRegister, phase, autoRegistering\]\);/);
-    expect(effect).toMatch(/if \(autoRegisterTriedRef\.current === sessionId\) return false;/);
-    expect(effect).toMatch(/const tried = sessionId \?\? null;\s*autoRegisterTriedRef\.current = tried;\s*setAutoRegisteringFor\(tried\);/);
-    expect(detail).toMatch(/const autoRegisterTriedRef = useRef<string \| null>\(null\);/);
-    // The guards it always had stay: an explicit unregister, an ended event, the server's autoRegister.
-    expect(effect).toMatch(/if \(explicitlyUnregisteredRef\.current\) return false;/);
-    expect(effect).toMatch(/if \(access && !access\.autoRegister\) return false;/);
-    // Final preview fix (11 Nov 2026): the effect asks the same rule Register reads (autoRegisterDue).
-    expect(effect).toMatch(/if \(autoRegistering \|\| !autoRegisterDue\(\)\) return;/);
+  it('registers nobody on opening: the only register is the one Register presses (22 Dec 2026)', () => {
+    expect(detail.match(/api\.post\(`\/sessions\/\$\{sessionId\}\/register`/g)).toHaveLength(1);
+    expect(detail).not.toMatch(/autoRegister/);
   });
 
   it('Duplicate keeps the circle, and a refusal reads in the server\'s words', () => {

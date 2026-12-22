@@ -2,7 +2,7 @@
 //
 // An event's organisers (canActAsHost: its host, co-hosts, the pod's admin, a super admin) choose who gets a place:
 // sessions.admission_mode open, approval or restricted ("Invitation only"), with NULL keeping today's rules. The rules
-// themselves live in event-access.ts (canRegister, needsApproval, autoRegisters) and session-access.ts (the live-room
+// themselves live in event-access.ts (canRegister, needsApproval) and session-access.ts (the live-room
 // gate); this file keeps the lists those rules read.
 //
 //   Allowed emails (event_admission_entries): pasted, imported from a CSV, or added one by one; lower-cased, trimmed,

@@ -377,7 +377,7 @@ describe('GET /sessions/:id', () => {
       // Part 2 Task 4 adds `admission` (additive): an event with no mode and no visibility follows its pod's rules.
       // Part 3 Task 3 adds `waitlist` (additive): an event with no limit is never full, and nobody is waiting.
       access: {
-        visibility: null, mode: 'register', myRequest: null, autoRegister: true, canManageRequests: false, admission: 'pod_rules',
+        visibility: null, mode: 'register', myRequest: null, autoRegister: false, canManageRequests: false, admission: 'pod_rules',
         waitlist: { full: false, position: null },
       },
     });

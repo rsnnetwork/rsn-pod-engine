@@ -209,46 +209,9 @@ describe('"Before you join" opens on both refusals and registers again with what
     expect(needsAnswers(null)).toBe(false);
   });
 
-  it('opens from Register and from the automatic registration', () => {
-    expect(page).toContain('if (needsAnswers(err)) return void setAnswersSheetOpen(true);');
+  it('opens from Register', () => {
     expect(page).toMatch(/\} else if \(needsAnswers\(err\)\) \{[^}]*setAnswersSheetOpen\(true\);/);
     expect(page).toMatch(/<MyEventAnswersSheet\s+sessionId=\{sessionId\}\s+open=\{answersSheetOpen\}[\s\S]*?mode="join"[\s\S]*?onJoin=\{registerWithAnswers\}/);
-  });
-
-  // Final preview fix (11 Nov 2026; WebKit, iPhone and iPad): Register was pressable while the page registered the member
-  // itself, and the sheet that registration's refusal opened then covered the button under the press. Register is busy
-  // (disabled, with its spinner) from the first frame the page means to register until that answers, so a person sees
-  // either the sheet or a Register they can press.
-  it('Register is busy while the page registers the member itself, from the first frame', () => {
-    expect(page).toContain('const pageRegistering = autoRegistering || autoRegisterDue();');
-    expect(page).toMatch(/<EventAccessActions[\s\S]*?registering=\{registerMutation\.isPending \|\| pageRegistering\}/);
-    expect(page).toContain('if (autoRegistering || !autoRegisterDue()) return;');
-    // Taken, it stays busy until the list says Registered (no Register flashing between the two).
-    expect(page).toContain(".then(() => qc.invalidateQueries({ queryKey: ['session-participants', sessionId] }))");
-    const due = page.slice(page.indexOf('const autoRegisterDue = (): boolean => {'), page.indexOf('const pageRegistering'));
-    for (const guard of [
-      'if (explicitlyUnregisteredRef.current) return false;',
-      "if (phase === 'done' || phase === 'cancelled') return false;",
-      'if (access && !access.autoRegister) return false;',
-      'if (autoRegisterTriedRef.current === sessionId) return false;',
-      'return !!(session && user && participants && !isRegistered && sessionId);',
-    ]) expect(due).toContain(guard);
-  });
-
-  // Review I1 (11 Nov 2026): the route reuses this page from event A to event B. With one boolean, A's registration still
-  // on its way kept B's effect from running, and when A's answered nothing re-ran it: B's Register stayed busy forever.
-  it('A to B mid-registration: the busy state is B\'s own, the effect re-runs when it ends, and A\'s refusal stays off B', () => {
-    expect(page).toContain('const [autoRegisteringFor, setAutoRegisteringFor] = useState<string | null>(null);');
-    expect(page).toContain('const autoRegistering = !!sessionId && autoRegisteringFor === sessionId;');
-    // A's answer clears only A's mark, never one B has set meanwhile.
-    expect(page).toContain('.finally(() => setAutoRegisteringFor((now) => (now === tried ? null : now)));');
-    expect(page).toMatch(/\}, \[session\?\.id, user\?\.id, isRegistered, !!participants, access\?\.autoRegister, phase, autoRegistering\]\);/);
-    // A refusal that comes back after the page moved to another event neither opens B's sheet nor toasts on B.
-    expect(page).toContain('pageEventRef.current = sessionId;');
-    const refusal = page.slice(page.indexOf('.catch(err => {', page.indexOf('const tried = sessionId')), page.indexOf('.finally(() => setAutoRegisteringFor'));
-    expect(refusal.indexOf('if (pageEventRef.current !== tried) return;')).toBeGreaterThan(-1);
-    expect(refusal.indexOf('if (pageEventRef.current !== tried) return;')).toBeLessThan(refusal.indexOf('setAnswersSheetOpen(true)'));
-    expect(page).not.toMatch(/setAutoRegistering\(/);
   });
 
   it('retries /register with the body: the old body plus { groupKeys, answers }', () => {

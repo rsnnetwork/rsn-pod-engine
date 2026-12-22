@@ -155,11 +155,11 @@ export function useNotificationActions(onLeave: () => void = () => undefined) {
       if (code) {
         try { await api.post(`/invites/${code}/accept`); } catch { /* accept may fail if already used — still try to register */ }
       }
+      if (n.sessionId) {
+        try { await api.post(`/sessions/${n.sessionId}/register`); } catch { /* already registered is fine */ }
+      }
     }
-    // FORCE register for session invites — always, regardless of invite status
-    if (n.sessionId) {
-      try { await api.post(`/sessions/${n.sessionId}/register`); } catch { /* already registered is fine */ }
-    }
+    // An invite answered before only opens its event: whoever unregistered since is not registered again.
     const dest = destinationOf(n);
     if (dest) {
       onLeave();

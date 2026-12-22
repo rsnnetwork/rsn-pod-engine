@@ -19,7 +19,7 @@ jest.mock('../../../middleware/auth', () => ({ readAccountGate: (...a: unknown[]
 
 import { ErrorCodes, UserRole, hasRoleAtLeast, type AdmissionMode, type EventVisibility } from '@rsn/shared';
 import {
-  EVENT_ADMISSION_REQUIRED_SENTENCE, admittedViaOf, autoRegisters, canRegister, canSeeEvent, effectiveAdmission,
+  EVENT_ADMISSION_REQUIRED_SENTENCE, admittedViaOf, canRegister, canSeeEvent, effectiveAdmission,
   eventAccessMode, needsApproval, personalInviteSql, readEventAccessFacts, restrictedEntitlementSql, summariseEventAccess,
   visibleEventsSql, type EventAccessFacts,
 } from '../../../services/session/event-access';
@@ -183,7 +183,7 @@ describe('D3: every visibility × admission mode × viewer', () => {
   });
 });
 
-describe('needsApproval, autoRegisters and what the page offers, with a mode', () => {
+describe('needsApproval and what the page offers, with a mode', () => {
   it('approval: only someone with no direct tie requests; the audience, invitees, listed and code holders register', () => {
     expect(needsApproval(viewer('stranger', 'public', 'approval').f, M)).toBe(true);
     for (const v of ['organiser', 'member', 'invitee', 'listed', 'codeHolder', 'removed'] as const) {
@@ -215,20 +215,6 @@ describe('needsApproval, autoRegisters and what the page offers, with a mode', (
       const outsider = { ...viewer('stranger', 'public', mode).f, outsideClosedCircle: true };
       expect(canRegister(outsider, M)).toMatchObject({ ok: false, code: ErrorCodes.EVENT_PRIVATE });
     }
-  });
-
-  it('restricted auto-registers on opening only the entitled and the people who run it, never the audience', () => {
-    expect(autoRegisters(viewer('member', 'public', 'restricted').f, M)).toBe(false);
-    expect(autoRegisters(viewer('listed', 'public', 'restricted').f, M)).toBe(true);
-    expect(autoRegisters(viewer('codeHolder', 'public', 'restricted').f, M)).toBe(true);
-    expect(autoRegisters(viewer('invitee', 'public', 'restricted').f, M)).toBe(true);
-    expect(autoRegisters(viewer('organiser', 'public', 'restricted').f, M)).toBe(true);
-    expect(autoRegisters(viewer('stranger', 'public', 'restricted').f, M)).toBe(false);
-    expect(autoRegisters({ ...viewer('listed', 'public', 'restricted').f, participantStatus: 'removed' }, M)).toBe(false);
-    expect(autoRegisters({ ...viewer('listed', 'public', 'restricted').f, accountActive: false }, M)).toBe(false);
-    // approval and open keep L17: the audience and invitees.
-    expect(autoRegisters(viewer('member', 'public', 'approval').f, M)).toBe(true);
-    expect(autoRegisters(viewer('stranger', 'public', 'open').f, M)).toBe(false);
   });
 
   it('effectiveAdmission names what decides a place, and summariseEventAccess carries it', () => {
@@ -335,10 +321,6 @@ namespace Before {
     if (f.visibility === 'public_with_approval' && !o.approvedRequest && f.myRequest !== 'approved') return 'EVENT_NEEDS_APPROVAL';
     return 'ok';
   }
-  export function autoRegisters(f: F): boolean {
-    if (f.participantStatus === 'removed') return false;
-    return f.accountActive && (f.inAudience || f.isInvited || f.isHost || f.isCohost);
-  }
   export function canSeeEvent(f: F, role: string | undefined): boolean {
     if (!f.accountActive) return false;
     if (runsEvent(f, role)) return true;
@@ -372,7 +354,7 @@ describe('admission_mode NULL: every rule answers as it did before this task (ex
     return d.ok ? (d.addToPod ? 'ok+pod' : 'ok') : d.code;
   };
 
-  it(`canRegister, needsApproval, autoRegisters and canSeeEvent agree with production main on all ${'combinations'}`, () => {
+  it(`canRegister, needsApproval and canSeeEvent agree with production main on all ${'combinations'}`, () => {
     let checked = 0;
     for (const f of combos) {
       for (const role of [M, UserRole.HOST, UserRole.ADMIN, UserRole.SUPER_ADMIN, undefined] as Array<string | undefined>) {
@@ -383,7 +365,6 @@ describe('admission_mode NULL: every rule answers as it did before this task (ex
           checked++;
         }
         if (needsApproval(f, role) !== Before.needsApproval(f, role)) throw new Error(`needsApproval moved for ${JSON.stringify({ f, role })}`);
-        if (autoRegisters(f, role) !== Before.autoRegisters(f)) throw new Error(`autoRegisters moved for ${JSON.stringify({ f, role })}`);
         if (canSeeEvent(f, role) !== Before.canSeeEvent(f, role)) throw new Error(`canSeeEvent moved for ${JSON.stringify({ f, role })}`);
         expect(admittedViaOf(f, role)).toBeNull();
       }
@@ -501,7 +482,6 @@ describe('a shared invite link never admits to an invitation-only event', () => 
         ok: false, status: 403, code: ErrorCodes.EVENT_ADMISSION_REQUIRED, message: EVENT_ADMISSION_REQUIRED_SENTENCE,
       });
       expect(canRegister(f, M)).toMatchObject({ ok: false, code: ErrorCodes.EVENT_ADMISSION_REQUIRED });
-      expect(autoRegisters(f, M)).toBe(false);
       expect(admittedViaOf(f, M, { viaInvite: true })).toBeNull();
     }
     // A place taken before the fix (or by any other way) does not let them into the room: no entitlement holds.

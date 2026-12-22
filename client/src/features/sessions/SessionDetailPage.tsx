@@ -209,71 +209,8 @@ export default function SessionDetailPage() {
   // Review I1 (11 Nov 2026): whose registration is on its way, by event. The route reuses this page from one event to
   // the next, so a registration still on its way for the last event never holds this one's Register busy, nor keeps
   // this event's own registration from being sent.
-  const [autoRegisteringFor, setAutoRegisteringFor] = useState<string | null>(null);
-  const autoRegistering = !!sessionId && autoRegisteringFor === sessionId;
-  // The event on screen now, for an answer that comes back after the page has moved on.
-  const pageEventRef = useRef(sessionId);
-  pageEventRef.current = sessionId;
-  // Bug 13 (April 19) — block the auto-register useEffect after an EXPLICIT
-  // unregister click. Without this, unregister → isRegistered flips false →
-  // useEffect fires → re-registers automatically (the visible "flash" of
-  // Register-then-back-to-Registered the user reported).
-  const explicitlyUnregisteredRef = useRef(false);
-  // T13 fix round 1: the event this page has already tried to register the member for, so it tries once.
-  const autoRegisterTriedRef = useRef<string | null>(null);
-
-  // Auto-register: if user landed here and isn't registered, register them immediately.
-  // Shows loading state so "Register" button never flashes. Skipped after an
-  // explicit unregister (see ref above).
-  //
-  // Failure handling: SESSION_ALREADY_REGISTERED is idempotent (fine, silent).
-  // Anything else (private pod, event ended, etc.) gets a visible toast — we
-  // used to swallow these errors which made the user think the auto-register
-  // worked when it didn't, then the Register button appeared mysteriously.
-  // Part 3 Task 10: a refusal for a group or a required answer opens "Before you join" instead of a toast.
-  //
-  // Final preview fix (11 Nov 2026): whether the page is about to register this member is one rule, read by the effect
-  // and by Register, which shows it is working from the first frame until that registration has answered (and, when it
-  // took, until the list reads Registered). Register used to stay pressable meanwhile: a press sent a second request,
-  // the sheet the first refusal opened covered the button under the press, and the second refusal then said "Answer the
-  // questions first." to someone who had not been asked anything yet.
-  const autoRegisterDue = (): boolean => {
-    if (explicitlyUnregisteredRef.current) return false;
-    // An event that has ended or was cancelled takes nobody (the server refuses, and the refusal showed as an error
-    // to anyone opening it who had not registered: a pod member reading the chat, someone following a link).
-    if (phase === 'done' || phase === 'cancelled') return false;
-    // T11 (L17): opening the page registers only the event's audience and its invitees. A server before T11 sends
-    // no access block, and the page registers as it always did.
-    if (access && !access.autoRegister) return false;
-    // T13 fix round 1: at most one try per event, whatever answers next (a failure, a refetch of the list).
-    if (autoRegisterTriedRef.current === sessionId) return false;
-    return !!(session && user && participants && !isRegistered && sessionId);
-  };
-  const pageRegistering = autoRegistering || autoRegisterDue();
-  useEffect(() => {
-    if (autoRegistering || !autoRegisterDue()) return;
-    const tried = sessionId ?? null;
-    autoRegisterTriedRef.current = tried;
-    setAutoRegisteringFor(tried);
-    // Register stays busy until the list it invalidates has been read again (it then says Registered).
-    api.post(`/sessions/${sessionId}/register`).then(() => qc.invalidateQueries({ queryKey: ['session-participants', sessionId] }))
-      .catch(err => {
-        // The page has moved to another event meanwhile: this refusal is not about the event on screen.
-        if (pageEventRef.current !== tried) return;
-        const code = err?.response?.data?.error?.code;
-        if (code === 'SESSION_ALREADY_REGISTERED') return; // idempotent — silent
-        if (code === 'SESSION_FULL') return void qc.invalidateQueries({ queryKey: ['session', sessionId] }); // Part 3: offers the line
-        if (needsAnswers(err)) return void setAnswersSheetOpen(true);
-        const msg = err?.response?.data?.error?.message;
-        if (msg) addToast(msg, 'error');
-      })
-      .finally(() => setAutoRegisteringFor((now) => (now === tried ? null : now)));
-    // T13 fix round 1: the participant list and the server's autoRegister are deps too. The event and the list load in
-    // parallel, and when the list came second the effect never ran again, so a circle member (whose list read is a little
-    // slower) was left looking at Register. Review I1: and whether this event's registration is on its way, so the
-    // effect runs again the moment one ends (a page that moved on while the last event's was still out).
-  }, [session?.id, user?.id, isRegistered, !!participants, access?.autoRegister, phase, autoRegistering]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  // Opening this page never registers anyone (Shradha, 22 Dec 2026): a place is taken by pressing Register, accepting an
+  // invite or entering the live room.
   const openEdit = () => setEditOpen(true);
 
   // Part 3 Task 8: one press at a time. A double press (or a double tap) sends one request, so it joins the line once;
@@ -355,8 +292,6 @@ export default function SessionDetailPage() {
   const unregisterMutation = useMutation({
     mutationFn: () => api.delete(`/sessions/${sessionId}/register`),
     onSuccess: () => {
-      // Bug 13 — block the auto-register useEffect from firing after this.
-      explicitlyUnregisteredRef.current = true;
       qc.refetchQueries({ queryKey: ['session-participants', sessionId] });
       qc.refetchQueries({ queryKey: ['session', sessionId] });
       qc.invalidateQueries({ queryKey: ['my-sessions'] });
@@ -557,7 +492,7 @@ export default function SessionDetailPage() {
             access={access}
             registerLabel={session.status === 'scheduled' ? 'Register' : 'Join Late'}
             onRegister={register}
-            registering={registerMutation.isPending || pageRegistering}
+            registering={registerMutation.isPending}
             circleName={session.circle?.name}
           />
         )}

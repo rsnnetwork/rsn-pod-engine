@@ -256,11 +256,11 @@ suite('an event for a whole circle (real Postgres)', () => {
       return { owner, member, stranger, c, p, e: created.id };
     }
 
-    it('a circle member who is not in the pod sees it, lists it, is registered on opening it, enters and is never added to the pod', async () => {
+    it('a circle member who is not in the pod sees it, lists it, registers, enters and is never added to the pod', async () => {
       const { member, p, e } = await circleEvent();
       expect(await sees(e, member)).toBe(true);
       expect(await lists(e, member)).toBe(true);
-      expect(await summary(e, member)).toMatchObject({ visibility: 'private', mode: 'register', autoRegister: true });
+      expect(await summary(e, member)).toMatchObject({ visibility: 'private', mode: 'register', autoRegister: false });
       expect(await register(e, member)).toBe('ok');
       expect(await access.eventRoomAdmission(e, member, UserRole.MEMBER)).toBe('admitted');
       expect(await inPod(p, member)).toBe(false);

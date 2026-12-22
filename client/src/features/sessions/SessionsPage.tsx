@@ -10,10 +10,11 @@ import { useAuthStore } from '@/stores/authStore';
 import { cn, formatEventDateTime } from '@/lib/utils';
 import api from '@/lib/api';
 import { E } from '@/realtime/entities';
-import { EVENT_ACCESS, type EventVisibility } from '@rsn/shared';
+import { EVENT_ACCESS, groupByMonth, type EventVisibility } from '@rsn/shared';
 import MeetingsSection from '@/features/meetings/MeetingsSection';
 import { sessionStatusLabel, sessionStatusColor, sessionStatusPhase } from './statusConfig';
 import EventImage from './EventImage';
+import HighlightedEvents from './HighlightedEvents';
 
 // 26 Oct 2026 (CON-04): the meetings two members agree sit above the events, under one filter. The filter is kept in
 // the address (?filter=), so Back from a meeting or an event returns to the same view.
@@ -65,8 +66,9 @@ export default function SessionsPage() {
   const choose = (next: EventFilter) => setSearchParams(next === 'upcoming' ? {} : { filter: next }, { replace: true });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['my-sessions'],
-    queryFn: () => api.get('/sessions').then(r => (r.data.data ?? []) as EventRow[]),
+    // The server lists the latest dates first, a page at a time: the longest page, so the nearest ones are never cut off.
+    queryKey: ['my-sessions', 'page'],
+    queryFn: () => api.get('/sessions?pageSize=100').then(r => (r.data.data ?? []) as EventRow[]),
     meta: { entities: currentUserId ? [E.userSessions(currentUserId)] : [] },
   });
 
@@ -87,6 +89,8 @@ export default function SessionsPage() {
   };
 
   const filtered = (data ?? []).filter((s) => inFilter(s.status, filter));
+  // Shradha, 22 Dec 2026: by month, the nearest date first (Past and Cancelled: the latest first).
+  const months = groupByMonth(filtered, (s) => ({ at: s.scheduledAt, zone: s.timezone }), filter === 'upcoming' ? 'soonest' : 'latest');
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -131,6 +135,8 @@ export default function SessionsPage() {
         ))}
       </div>
 
+      {filter === 'upcoming' && <HighlightedEvents />}
+
       <MeetingsSection scope={filter} />
 
       <section aria-labelledby="pod-events-title" className="space-y-3">
@@ -165,45 +171,52 @@ export default function SessionsPage() {
               : undefined}
           />
         ) : (
-          <div className="grid gap-4 animate-fade-in-up">
-            {filtered.map((s) => {
-              const isHost = s.hostUserId === user?.id;
-              return (
-                <Card key={s.id} hover onClick={() => navigate(`/sessions/${s.id}`)} className="card-hover">
-                  <EventImage src={s.imageUrl} className="mb-3" />
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-medium text-gray-800">
-                          {s.title || 'Open event'}
-                        </p>
-                        {isHost && (
-                          <Badge variant="brand" className="text-xs">
-                            <Mic className="h-3 w-3 mr-1" /> Hosting
-                          </Badge>
-                        )}
-                        {s.visibility && (
-                          <Badge variant="default" className="text-xs">
-                            {EVENT_ACCESS[s.visibility].chip}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-sm text-gray-500 mt-0.5">
-                        {s.scheduledAt ? formatEventDateTime(s.scheduledAt, s.timezone) : 'No date'}
-                        {s.podName && <span className="ml-2 text-gray-400">· {s.podName}</span>}
-                        {s.hostDisplayName && !isHost && (
-                          <span className="ml-2 text-gray-400">· Host: {s.hostDisplayName}</span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <Badge variant={statusVariant(s.status)}>{sessionStatusLabel(s.status)}</Badge>
-                      <ChevronRight className="h-4 w-4 text-gray-300" />
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+          <div className="space-y-6 animate-fade-in-up">
+            {months.map((month) => (
+              <section key={month.key} aria-label={month.label} data-testid="event-month">
+                <h3 className="mb-2 font-reason text-[15px] font-bold text-[#4d5562]">{month.label}</h3>
+                <div className="grid gap-3">
+                  {month.items.map((s) => {
+                    const isHost = s.hostUserId === user?.id;
+                    return (
+                      <Card key={s.id} hover onClick={() => navigate(`/sessions/${s.id}`)} className="card-hover">
+                        <EventImage src={s.imageUrl} className="mb-3" />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-medium text-gray-800">
+                                {s.title || 'Open event'}
+                              </p>
+                              {isHost && (
+                                <Badge variant="brand" className="text-xs">
+                                  <Mic className="h-3 w-3 mr-1" /> Hosting
+                                </Badge>
+                              )}
+                              {s.visibility && (
+                                <Badge variant="default" className="text-xs">
+                                  {EVENT_ACCESS[s.visibility].chip}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-gray-500 mt-0.5">
+                              {s.scheduledAt ? formatEventDateTime(s.scheduledAt, s.timezone) : 'No date'}
+                              {s.podName && <span className="ml-2 text-gray-400">· {s.podName}</span>}
+                              {s.hostDisplayName && !isHost && (
+                                <span className="ml-2 text-gray-400">· Host: {s.hostDisplayName}</span>
+                              )}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <Badge variant={statusVariant(s.status)}>{sessionStatusLabel(s.status)}</Badge>
+                            <ChevronRight className="h-4 w-4 text-gray-300" />
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </section>

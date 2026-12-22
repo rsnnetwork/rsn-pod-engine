@@ -8,7 +8,7 @@
 // day's, never one event's own hour, so all of a day's events are in its bell. "Opt out of public event invites" in
 // Settings is honoured. No email.
 
-import { formatEventTime } from '@rsn/shared';
+import { formatEventTime, sharedTitle } from '@rsn/shared';
 import logger from '../../config/logger';
 import { query } from '../../db';
 import { emitEntities, getRealtimeIo } from '../../realtime/emit';
@@ -37,6 +37,15 @@ export function dayNotice(events: DayEvent[]): { title: string; body: string; li
     return { title: `${first.title} on ${when}`, body: `At ${formatEventTime(first.scheduled_at, first.timezone, 'clock')}. Open to every member.`, link: `/sessions/${first.id}` };
   }
   const clocks = events.map((e) => formatEventTime(e.scheduled_at, e.timezone, 'clock'));
+  const shared = sharedTitle(events.map((e) => e.title));
+  if (shared) {
+    const each = clocks.map((clock, i) => `${shared.parts[i]} at ${clock}`);
+    return {
+      title: `${shared.name} on ${when}`,
+      body: `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}. Join the one that suits you.`,
+      link: '/sessions',
+    };
+  }
   const names = new Set(events.map((e) => e.title));
   return {
     title: names.size === 1 ? `${first.title} on ${when}` : `${events.length} events on ${when}`,

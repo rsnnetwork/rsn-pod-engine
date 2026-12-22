@@ -123,6 +123,46 @@ test('stopping it is asked first, shows on a second open page without a refresh,
   await one.context().close(); await two.context().close();
 });
 
+test('opening an event registers nobody, a pod member included; pressing Register does', async () => {
+  await pool.query(`INSERT INTO pod_members (pod_id, user_id, role, status) VALUES ($1, $2, 'member', 'active') ON CONFLICT DO NOTHING`, [podId, member.id]);
+  const held = async () => (await pool.query('SELECT 1 FROM session_participants WHERE session_id = $1 AND user_id = $2', [eventId, member.id])).rows.length;
+  const page = await open(member, `/sessions/${eventId}`, 390);
+  const button = page.getByTestId('event-actions').getByRole('button', { name: 'Register', exact: true });
+  await expect(button).toBeEnabled({ timeout: 60_000 });
+  await page.waitForTimeout(3000);
+  await page.reload();
+  await expect(button).toBeEnabled({ timeout: 60_000 });
+  await page.waitForTimeout(2000);
+  expect(await held()).toBe(0);
+  await button.click();
+  await expect(page.getByTestId('event-registered')).toBeVisible({ timeout: 20_000 });
+  expect(await held()).toBe(1);
+  await page.context().close();
+});
+
+for (const width of [360, 390, 768, 1024, 1280]) {
+  test(`Events lists by month, the nearest first, at ${width}px`, async () => {
+    const page = await open(member, '/sessions', width);
+    const months = page.getByTestId('event-month');
+    await expect(months.filter({ hasText: TITLE }).first()).toBeVisible({ timeout: 60_000 });
+    const names = (await months.locator('h3').allTextContents()).filter((n) => n !== 'No date yet').map((n) => Date.parse(`1 ${n}`));
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    expect(names).toEqual([...names].sort((a, b) => a - b));
+    expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+    await shot(page, `months-${width}`);
+    for (const path of ['/sessions', '/']) {
+      if (path === '/') await gotoRetry(page, `${APP}/`);
+      const card = page.getByTestId('event-highlights');
+      if (!(await pool.query(`SELECT 1 FROM event_series WHERE tell_everyone`)).rows.length) continue;
+      await expect(card).toBeVisible({ timeout: 40_000 });
+      for (const row of await card.getByTestId('event-highlight').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await noSideScroll(page)).toBeLessThanOrEqual(0);
+      await shot(page, `highlight-${path === '/' ? 'foryou' : 'events'}-${width}`);
+    }
+    await page.context().close();
+  });
+}
+
 test('For You offers the city list until it is closed', async () => {
   for (const width of [360, 1280]) {
     const page = await open(member, '/', width);

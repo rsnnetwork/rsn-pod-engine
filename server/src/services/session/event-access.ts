@@ -643,21 +643,6 @@ export function eventAccessMode(f: EventAccessFacts, role: string | undefined): 
 }
 
 /**
- * Whether opening the event page registers the person. L17, for every event, NULL included (controller ruling,
- * fix round 1): only its audience (the pod's active members) and its invitees, and its host and co-hosts, who are
- * already in. Everyone else who may register presses Register; who MAY register is canRegister's, unchanged.
- * Someone the host removed is never told it (final fix wave, 2 Nov): a kick is final, and the page's own register
- * (registersOnOpening in routes/sessions.ts) already refuses them, so the two say the same.
- */
-export function autoRegisters(f: EventAccessFacts, _role: string | undefined): boolean {
-  if (f.participantStatus === 'removed') return false;
-  // Part 2 Task 4: an invitation-only event registers on opening only the people it was given to (and its runners);
-  // its pod's audience is not admitted by membership alone.
-  if (f.admissionMode === 'restricted') return f.accountActive && (f.entitled || f.isHost || f.isCohost);
-  return f.accountActive && (f.inAudience || f.isInvited || f.isHost || f.isCohost);
-}
-
-/**
  * Who enters the event's live room: the one rule that already decides it (eventRoomAdmission: host, co-host,
  * admin, or a place that is not removed; a removed place is terminal). Visibility never lets anyone in: a place
  * is only ever given by registerParticipant, which holds every rule above. A closed account is refused.
@@ -676,7 +661,7 @@ export interface EventAccessSummary {
   visibility: EventVisibility | null;
   mode: EventAccessMode;
   myRequest: EventJoinRequestStatus | null;
-  /** Opening the page registers them (the audience and invitees only). */
+  /** Always false since 22 Dec 2026: only Register registers. Kept for tabs opened before, which still read it. */
   autoRegister: boolean;
   /** They see and answer the event's requests. */
   canManageRequests: boolean;
@@ -695,9 +680,7 @@ export function summariseEventAccess(f: EventAccessFacts, role: string | undefin
     visibility: f.visibility,
     mode: eventAccessMode(f, role),
     myRequest: f.myRequest,
-    // A full event the person holds no place in would only answer SESSION_FULL to the page's own registration: the page
-    // offers the waiting list instead (an event that never fills reads exactly as before).
-    autoRegister: autoRegisters(f, role) && !(full && !holdsPlace(f) && !runsEvent(f, role)),
+    autoRegister: false,
     canManageRequests: f.visibility !== null && managesRequests(f, role),
     admission: effectiveAdmission(f),
     waitlist: { full, position: f.waitlistPosition },
