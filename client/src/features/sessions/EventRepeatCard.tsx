@@ -13,7 +13,7 @@ import { OrganiserCard, QUIET_BUTTON } from './organiser-ui';
 
 const hintOf = (r: EventRepeat): string => {
   if (!r.active) return 'Repeating is stopped. No new dates are added.';
-  return `Every month on the ${r.label}.${r.tellEveryone ? ' Every member is told a week before.' : ''} A change here is for this date only.`;
+  return `Every month on the ${r.label}.${r.tellEveryone ? ' Every member is told two weeks before and one week before.' : ''} A change here is for this date only.`;
 };
 
 export default function EventRepeatCard({ sessionId }: { sessionId: string }) {

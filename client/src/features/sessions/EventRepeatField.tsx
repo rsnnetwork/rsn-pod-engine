@@ -43,7 +43,7 @@ export default function EventRepeatField({ startsAt, visibility, value, onChange
             <span className="font-semibold">Tell every member</span>
             <span className="block text-xs text-gray-500">
               {open
-                ? 'One notification a week before each date, to new members too. Events on the same day share one.'
+                ? 'A notification two weeks before each date and again one week before. Events on the same day share one.'
                 : 'Choose Public or Public with approval above to use this.'}
             </span>
           </span>

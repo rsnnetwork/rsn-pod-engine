@@ -51,11 +51,35 @@ suite('monthly events', () => {
     expect(await bells(ids.out)).toHaveLength(0);
   });
 
+  it('a new series is told at once, all three events in the bell, then once more in the last week', async () => {
+    await query(`DELETE FROM event_series WHERE pod_id = $1`, [pod]);
+    await query(`DELETE FROM sessions WHERE pod_id = $1`, [pod]);
+    await query(`DELETE FROM event_series_notices WHERE user_id = ANY($1::uuid[])`, [Object.values(ids)]);
+    await query(`DELETE FROM notifications WHERE user_id = $1`, [ids.ann]);
+    for (const hour of [13, 16, 18]) await createRepeatingEvent(ids.host, body(inDays(16, hour)), 'admin', true);
+    await settle();
+    await ringSeriesDays(); await ringSeriesDays();
+    expect(await bells(ids.ann)).toHaveLength(1);
+    expect((await bells(ids.ann))[0].body).toMatch(/^At .+, .+ and .+\. Join/);
+    // The same day, now six days off: the second bell, once.
+    await query(`UPDATE sessions SET series_day = series_day - 10, scheduled_at = scheduled_at - INTERVAL '10 days' WHERE pod_id = $1`, [pod]);
+    await query(`UPDATE event_series_notices SET day = day - 10 WHERE user_id = $1`, [ids.ann]);
+    await ringSeriesDays(); await ringSeriesDays();
+    const all = await bells(ids.ann);
+    expect(all).toHaveLength(2);
+    expect(all.every((b: { body: string }) => /^At .+, .+ and .+\. Join/.test(b.body))).toBe(true);
+  });
+
+  it('a later date waits for two weeks before', async () => {
+    const later = (await query(`SELECT MAX(series_day)::text AS d FROM sessions WHERE pod_id = $1`, [pod])).rows[0].d;
+    expect((await query(`SELECT 1 FROM event_series_notices WHERE user_id = $1 AND day = $2`, [ids.ann, later])).rows).toHaveLength(0);
+  });
+
   it('a member who joins that week is told by the next run', async () => {
     await person(ids.late);
     await ringSeriesDays();
     expect(await bells(ids.late)).toHaveLength(1);
-    expect(await bells(ids.ann)).toHaveLength(1);
+    expect(await bells(ids.ann)).toHaveLength(2);
   });
 
   it('two instances make a date once, and a deleted date is not made again', async () => {
