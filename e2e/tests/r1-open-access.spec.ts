@@ -280,7 +280,7 @@ test('events: a visitor sees the public ones only, books one once, and becomes a
   await card(open.title).scrollIntoViewIfNeeded();
   await fits(page, 'the events list');
   await shot(page, 'events-list');
-  await card(open.title).getByRole('link', { name: /Join this event/ }).click();
+  await card(open.title).getByRole('link', { name: /^Open event page/ }).click();
 
   await page.getByTestId('call-join').filter({ visible: true }).first().click();
   await page.getByLabel('Email address').fill(email);

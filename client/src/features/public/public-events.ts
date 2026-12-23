@@ -1,11 +1,14 @@
 // The words on a public event (no React, so the server's test suite can run it).
 import { formatEventTime, type PublicEvent } from '@rsn/shared';
 
-/** The button: a full event offers its waiting list, one whose host approves people asks. */
-export function eventAction(e: Pick<PublicEvent, 'places' | 'approval' | 'opensAt'>): string {
-  if (e.opensAt) return 'See the event';
+/**
+ * The button that takes a place without stopping at the event's page (Shradha, 23 Dec 2026: "just register and move
+ * on"): a full event offers its waiting list, one whose host approves people asks. Null while registration is not open.
+ */
+export function eventAction(e: Pick<PublicEvent, 'places' | 'approval' | 'opensAt'>): string | null {
+  if (e.opensAt) return null;
   if (e.places === 'full') return 'Join the waiting list';
-  return e.approval ? 'Ask to join' : 'Join this event';
+  return e.approval ? 'Ask to join' : 'Register';
 }
 
 export function eventNotes(e: Pick<PublicEvent, 'places' | 'approval' | 'opensAt' | 'timezone'>): string[] {

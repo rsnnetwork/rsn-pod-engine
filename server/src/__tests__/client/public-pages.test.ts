@@ -8,10 +8,10 @@ const event = { places: 'open' as const, approval: false, opensAt: null, timezon
 
 describe('a public event', () => {
   it('names what the button does', () => {
-    expect(eventAction(event)).toBe('Join this event');
+    expect(eventAction(event)).toBe('Register');
     expect(eventAction({ ...event, approval: true })).toBe('Ask to join');
     expect(eventAction({ ...event, approval: true, places: 'full' })).toBe('Join the waiting list');
-    expect(eventAction({ ...event, opensAt: '2027-01-01T10:00:00Z' })).toBe('See the event');
+    expect(eventAction({ ...event, opensAt: '2027-01-01T10:00:00Z' })).toBeNull();
   });
   it('says what matters before joining', () => {
     expect(eventNotes({ ...event, places: 'few', approval: true })).toEqual(['a few places left', 'the host approves each person']);

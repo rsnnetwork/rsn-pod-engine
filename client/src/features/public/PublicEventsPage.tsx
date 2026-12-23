@@ -7,12 +7,16 @@ import api from '@/lib/api';
 import { Skeleton } from '@/components/ui/Spinner';
 import { useAuthStore } from '@/stores/authStore';
 import { durationLabel, eventTimeLabel } from '@/features/call/call-entry';
+import { REGISTER_PRESSED } from '@/features/call/guest-routes';
 import EventImage from '@/features/sessions/EventImage';
 import PublicLayout from './PublicLayout';
 import PublicStory, { STORY_CTA, STORY_LINK, StoryRow } from './PublicStory';
 import { eventAction, eventNotes, localTimeLabel } from './public-events';
 
+const OPEN_PAGE = 'inline-flex min-h-[44px] items-center justify-center rounded-md border border-[#101010] bg-white px-5 text-[15px] font-semibold text-[#101010] hover:bg-[#f5f5f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#101010]';
+
 function EventCard({ event }: { event: PublicEvent }) {
+  const action = eventAction(event);
   const local = localTimeLabel(event.startsAt, event.timezone);
   return (
     <li data-testid="public-event" className="flex flex-col gap-4 border-t border-[#ddd] py-6 sm:flex-row sm:items-center sm:justify-between">
@@ -25,7 +29,10 @@ function EventCard({ event }: { event: PublicEvent }) {
           {[EVENT_FORMATS[event.format].label, event.durationMinutes ? durationLabel(event.durationMinutes) : null, ...eventNotes(event)].filter(Boolean).join(', ')}
         </p>
       </div>
-      <Link to={event.path} aria-label={`${eventAction(event)}: ${event.title}`} className={`${STORY_CTA} w-full shrink-0 sm:w-auto`}>{eventAction(event)}</Link>
+      <div className="flex w-full shrink-0 flex-col gap-2 sm:w-44">
+        {action && <Link to={event.path} state={REGISTER_PRESSED} aria-label={`${action}: ${event.title}`} className={STORY_CTA}>{action}</Link>}
+        <Link to={event.path} aria-label={`Open event page: ${event.title}`} className={OPEN_PAGE}>Open event page</Link>
+      </div>
     </li>
   );
 }

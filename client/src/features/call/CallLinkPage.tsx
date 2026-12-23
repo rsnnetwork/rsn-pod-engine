@@ -26,7 +26,7 @@ import CallCodeStep from './CallCodeStep';
 import CallDetailsStep, { type DetailsAnswer } from './CallDetailsStep';
 import CallWaitingStep from './CallWaitingStep';
 import CallNotice from './CallNotice';
-import { GUEST_HOME_PATH, isEventGuest, rememberCallLink, strongerKey } from './guest-routes';
+import { GUEST_HOME_PATH, cameToRegister, isEventGuest, rememberCallLink, strongerKey } from './guest-routes';
 import { useCallActions, useCallLink } from './useCallLink';
 
 type Closed = NonNullable<EntryFailure['closed']>;
@@ -60,8 +60,12 @@ export default function CallLinkPage() {
   const logout = useAuthStore((s) => s.logout);
   const guest = isEventGuest(user);
 
-  const [phase, setPhase] = useState<IdentifyPhase>('summary');
-  const [started, setStarted] = useState(false);
+  const [phase, setPhase] = useState<IdentifyPhase>(() => (cameToRegister(location.state) ? 'email' : 'summary'));
+  const [started, setStarted] = useState(() => cameToRegister(location.state));
+  // Register was pressed on the events page: read once, above, then dropped, so a reload opens the page and no more.
+  useEffect(() => {
+    if (cameToRegister(location.state)) navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null });
+  }, [location, navigate]);
   const [email, setEmail] = useState('');
   const [admissionCode, setAdmissionCode] = useState('');
   const [devCode, setDevCode] = useState<string | null>(null);
@@ -299,7 +303,7 @@ export default function CallLinkPage() {
           notice={linkNotice}
           send={sendTheCode}
           onClosed={setClosed}
-          onBack={() => setPhase('summary')}
+          onBack={() => { setStarted(false); setPhase('summary'); }}
         />
       );
       break;

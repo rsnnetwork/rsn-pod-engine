@@ -4,6 +4,9 @@
   "installCommand": "npm install --ignore-scripts",
   "framework": "vite",
   "rewrites": [
+    { "source": "/events", "has": [{ "type": "header", "key": "user-agent", "value": ".*(?:WhatsApp/|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|redditbot).*" }], "destination": "/previews/events.html" },
+    { "source": "/events/:code", "has": [{ "type": "header", "key": "user-agent", "value": ".*(?:WhatsApp/|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|redditbot).*" }], "destination": "https://rsn-api-h04m.onrender.com/api/call-links/:code/preview" },
+    { "source": "/call/:code", "has": [{ "type": "header", "key": "user-agent", "value": ".*(?:WhatsApp/|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|redditbot).*" }], "destination": "https://rsn-api-h04m.onrender.com/api/call-links/:code/preview" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

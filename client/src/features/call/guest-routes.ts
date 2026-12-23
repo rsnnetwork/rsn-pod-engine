@@ -13,6 +13,16 @@ import { CALL_LINK_BASE_PATH, EVENT_LINK_BASE_PATH, callLinkPath, eventLinkPath,
 /** The guest home: the guest's events by link, and the way to become a member. */
 export const GUEST_HOME_PATH = '/my-events';
 
+/**
+ * Carried from a Register button to the event's link: go straight to registering. Held in the navigation, never in the
+ * address, so a link someone shares or reloads only ever opens the page (only pressing Register registers).
+ */
+export const REGISTER_PRESSED = { registerPressed: true } as const;
+
+export function cameToRegister(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && (state as { registerPressed?: unknown }).registerPressed === true;
+}
+
 interface SessionPerson {
   id?: string;
   accountKind?: string | null;

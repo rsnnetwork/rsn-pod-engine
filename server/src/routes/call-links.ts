@@ -3,6 +3,7 @@
 // Mounted at /api/call-links (anyone holding a link; an event guest reaches all of it: guest-scope.ts):
 //   GET  /me/events          the signed-in person's events by link (their place or their request)       authenticate
 //   GET  /:code              the landing: the event as anyone holding the link sees it                   optionalAuth
+//   GET  /:code/preview      the card a chat app draws for the link, as a page (services/session/link-preview.ts)
 //   POST /:code/email        { email, clientUrl? }  email a 6-digit entry code (its button opens clientUrl, else the
 //                            request's Origin, when ours by sign-in's exact list; else CLIENT_URL); the same 200 for every address (fix round
 //                            1: no answer here tells whether an address has an account). `admissionCode` is still
@@ -32,7 +33,7 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { GROUP_LIMITS, isGroupKey, type ApiResponse, type UserRole } from '@rsn/shared';
+import { GROUP_LIMITS, callLinkPath, isGroupKey, type ApiResponse, type UserRole } from '@rsn/shared';
 import { authenticate, optionalAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { eventAnswersSchema } from './event-questions';
@@ -44,6 +45,9 @@ import {
 } from '../middleware/rateLimit';
 import * as callLink from '../services/session/call-link.service';
 import * as callEntry from '../services/session/call-entry.service';
+import { linkPreviewHtml } from '../services/session/link-preview';
+import { NotFoundError } from '../middleware/errors';
+import config from '../config';
 
 const router = Router();
 export const sessionCallLinkRoutes = Router();
@@ -158,6 +162,20 @@ router.get('/:code', callLinkMissLimiter, callLinkReadLimiter, optionalAuth,
       res.json({ success: true, data } satisfies ApiResponse);
     } catch (err) {
       next(err);
+    }
+  });
+
+// Read signed out, whoever asks: the card is seen by everyone in the chat. A dead link is a 404 and counts as one.
+router.get('/:code/preview', callLinkMissLimiter, callLinkReadLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    const site = config.clientUrl.replace(/\/+$/, '');
+    res.set('Cache-Control', 'no-cache');
+    try {
+      const event = await callLink.getCallLanding(req.params.code, null);
+      res.type('html').send(linkPreviewHtml(event, `${site}${event.link?.path ?? callLinkPath(event.code)}`, site));
+    } catch (err) {
+      if (err instanceof NotFoundError) res.status(404).type('html').send(linkPreviewHtml(null, `${site}/events`, site));
+      else next(err);
     }
   });
 

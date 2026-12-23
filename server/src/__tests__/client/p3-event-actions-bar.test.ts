@@ -45,9 +45,10 @@ describe('the event page has one action bar', () => {
       "{isRoundsEvent ? 'View recap' : 'Who took part'}",
       'data-testid="matching-board-link"',
       'Invite people',
+      '<EventCopyLinkButton',
       'title="Duplicate this event"',
       'title="Edit event"',
-      // The owner's order for the tools: Matching board, Invite people, Copy, Edit, End event.
+      // The owner's order for the tools: Matching board, Invite people, Copy link, Duplicate, Edit, End event.
       '{mayEndForEveryone && sessionId && <EndEventButton sessionId={sessionId} />}',
     ];
     const at = order.map((s) => bar.indexOf(s));
@@ -56,6 +57,16 @@ describe('the event page has one action bar', () => {
     expect(bar).toContain("{(isHost || isAdmin || mayInvite || mayPlanMeetings) && sessionStatusPhase(session.status) !== 'cancelled' && (");
     expect(bar).toContain("{hasRoom && (isRegistered || isHost) && sessionStatusPhase(session.status) === 'pre' && !isDraft && (");
     expect(bar).toContain("{session.status === 'scheduled' && session.scheduledAt && !isDraft && (");
+  });
+
+  it('Copy link copies the link; duplicating says so on every width and asks first (Shradha, 23 Dec 2026)', () => {
+    const bar = actionBar();
+    expect(bar).toContain('{mayInvite && sessionId && <EventCopyLinkButton sessionId={sessionId} />}');
+    expect(bar).toContain('<CopyPlus className="h-4 w-4" /> Duplicate');
+    expect(bar).toContain('onClick={() => void duplicate()}');
+    expect(bar).not.toContain('duplicateMutation.mutate()');
+    expect(page).toMatch(/if \(!\(await ask\(\{ title: 'Duplicate this event\?'[^\n]*return;\s*duplicateMutation\.mutate\(\);/);
+    expect(readClientSource('features/sessions/EventCopyLinkButton.tsx')).toContain('min-h-[44px]');
   });
 
   it('every control in it is 44px tall', () => {

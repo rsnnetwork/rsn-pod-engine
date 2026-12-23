@@ -29,6 +29,7 @@ import { useMatchingPresets } from './useMatchingChoices';
 import InvitePickerSheet from '@/features/invites/InvitePickerSheet';
 import InviteStatusList from '@/features/invites/InviteStatusList';
 import { useConfirm } from '@/hooks/useConfirm';
+import EventCopyLinkButton from './EventCopyLinkButton';
 import EventAccessActions, { ACCESS_COPY, type EventAccess } from './EventAccessActions';
 import EventJoinRequestsCard from './EventJoinRequestsCard';
 import EndEventButton from './EndEventButton';
@@ -288,6 +289,10 @@ export default function SessionDetailPage() {
     },
     onError: (err: unknown) => addToast(circleErrorSentence(err, 'Failed to duplicate event'), 'error'),
   });
+  const duplicate = async () => {
+    if (!(await ask({ title: 'Duplicate this event?', body: 'This makes a second event with the same settings and no date. To share this one, use Copy link.', confirmLabel: 'Duplicate' }))) return;
+    duplicateMutation.mutate();
+  };
 
   const unregisterMutation = useMutation({
     mutationFn: () => api.delete(`/sessions/${sessionId}/register`),
@@ -592,16 +597,17 @@ export default function SessionDetailPage() {
                 <Mail className="h-4 w-4" /> Invite people
               </button>
             )}
+            {mayInvite && sessionId && <EventCopyLinkButton sessionId={sessionId} />}
             {(isHost || isAdmin) && (
               <>
                 <button
                   type="button"
-                  onClick={() => duplicateMutation.mutate()}
+                  onClick={() => void duplicate()}
                   disabled={duplicateMutation.isPending}
                   className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center gap-1.5 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors disabled:opacity-60"
                   title="Duplicate this event"
                 >
-                  <CopyPlus className="h-4 w-4" /> <span className="hidden sm:inline">Copy</span>
+                  <CopyPlus className="h-4 w-4" /> Duplicate
                 </button>
                 {sessionStatusPhase(session.status) === 'pre' && (
                   <button
@@ -617,7 +623,7 @@ export default function SessionDetailPage() {
                     Delete permanently are in the Event status card below, as the server's allowedActions say. */}
               </>
             )}
-            {/* End event last among the tools (the owner's order: Matching board, Invite people, Copy, Edit, End event). */}
+            {/* End event last among the tools (the owner's order: Matching board, Invite people, Copy link, Duplicate, Edit, End event). */}
             {mayEndForEveryone && sessionId && <EndEventButton sessionId={sessionId} />}
           </>
         )}
