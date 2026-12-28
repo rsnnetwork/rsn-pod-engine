@@ -8758,3 +8758,13 @@ Release 2, Admin > Analytics > Platform, for 7 days, 30 days or all time:
 5. **Email clicks.** Every email names its kind; links to the app carry a mark (?em=), which the client takes out of the address and reports once (POST /api/email-clicks). email_sends keeps no address and no subject. Counts from the day it runs. A mail scanner that runs a page's scripts would count as a click.
 
 Verified before the push: server suite 18,473 passed with six failures, each fixed and rerun (five expected links without the mark or a route list without the new route; one test compiled the whole server and timed out), the SQL tests on the scratch database, the client build, tsc, the realtime check, and the browser spec in Chromium and WebKit.
+
+## 2026-12-28 - Shradha's review of 28 December, release 2 live, and release 3: the second stats
+
+Release 2 (main 2dfb7d40) is live: the Platform stats page passes on production in Chrome and WebKit, an opened email link shows on an admin's open page by itself.
+
+Release 3, on the same page:
+
+1. **1:1 meetings**: booked (and how many were cancelled), took place (both people joined, calls started on the spot included), and members who had at least one.
+2. **Sign up steps**, of the people who joined in the period: made an account, started their profile, finished it, then did one of the four things that make someone active.
+3. **Where new users came from**: Luma, LinkedIn, WhatsApp, email, a member's invite, a search engine, rsn.network, another site, or directly. Member invites come from the records, so they count from the start. The rest is kept from this release (migration 179, users.signup_source): the browser remembers where it first came from and tells the server once, for an account under a day old. WhatsApp and many apps hide where a link was opened, so a link shared there says it itself: add ?src=whatsapp (or linkedin, luma, email). A sign-in finished on another device is not known.

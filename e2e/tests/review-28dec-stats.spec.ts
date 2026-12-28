@@ -35,7 +35,7 @@ test('the stats fit every screen, and each period loads', async () => {
   await Promise.all([360, 390, 768, 1024, 1280].map(async (width) => {
     const page = await open(admin, '/admin/analytics', width);
     const panel = page.getByTestId('platform-stats');
-    await expect(panel.getByRole('heading', { name: 'New users' })).toBeVisible({ timeout: 45_000 });
+    await expect(panel.getByRole('heading', { name: 'New users', exact: true })).toBeVisible({ timeout: 45_000 });
     for (const name of ['Last 7 days', 'All time', 'Last 30 days']) {
       const b = panel.getByRole('button', { name });
       expect((await b.boundingBox())!.height, `${name} at ${width}`).toBeGreaterThanOrEqual(43.5);
@@ -44,8 +44,12 @@ test('the stats fit every screen, and each period loads', async () => {
       await expect(panel.locator('[aria-busy="false"]')).toBeVisible({ timeout: 30_000 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} at ${width}: no sideways scroll`).toBeLessThanOrEqual(0);
     }
-    await expect(panel.getByRole('heading', { name: 'Emails' })).toBeVisible();
-    await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR ?? '.'}/stats-${process.env.E2E_ENGINE ?? 'chromium'}-${width}.png`, fullPage: true, timeout: 60_000 });
+    for (const name of ['1:1 meetings', 'Sign up steps', 'Where new users came from', 'Emails']) await expect(panel.getByRole('heading', { name })).toBeVisible();
+    const file = `${process.env.E2E_SHOTS_DIR ?? '.'}/stats-${process.env.E2E_ENGINE ?? 'chromium'}-${width}`;
+    for (const [name, part] of [['Emails', '-c'], ['Where new users came from', '-b'], ['New users', '']] as const) {
+      await panel.getByRole('heading', { name, exact: true }).evaluate((h) => h.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: `${file}${part}.png`, timeout: 60_000 });
+    }
     await page.context().close();
   }));
 });
@@ -67,6 +71,22 @@ test('an opened email link is counted once, leaves the address, and the open sta
   expect((await pool.query('SELECT clicked_at FROM email_sends WHERE id = $1', [mark])).rows[0].clicked_at).toEqual(first);
   await shot(stats, 'stats-live');
   await Promise.all([stats, page, again].map((p) => p.context().close()));
+});
+
+test('a link that says where it is from is remembered through to the account, once', async () => {
+  const page = await open(null, '/events?src=whatsapp', 390);
+  await expect(page).toHaveURL(`${APP}/events`, { timeout: 30_000 });
+  expect(await page.evaluate(() => localStorage.getItem('rsn.came-from'))).toBe('whatsapp');
+  await page.evaluate((t: { a: string; r: string }) => {
+    localStorage.setItem('rsn_access', t.a); localStorage.setItem('rsn_refresh', t.r);
+    localStorage.setItem('rsn_tokens', JSON.stringify({ access: t.a, refresh: t.r }));
+  }, { a: member.accessToken, r: member.refreshToken });
+  await page.goto(`${APP}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  const source = async () => (await pool.query('SELECT signup_source FROM users WHERE id = $1', [member.id])).rows[0].signup_source;
+  await expect.poll(source, { timeout: 40_000 }).toBe('whatsapp');
+  expect((await api(member, 'POST', '/users/me/came-from', { source: 'luma' })).status).toBe(200);
+  expect(await source()).toBe('whatsapp');
+  await page.context().close();
 });
 
 test('only an admin can read the stats, and a wrong period or mark is refused', async () => {

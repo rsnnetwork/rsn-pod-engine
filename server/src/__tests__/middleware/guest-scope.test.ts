@@ -245,6 +245,7 @@ const MEMBER_ONLY: Array<[Verb, string]> = [
   ['get', `/api/users/${OTHER}`],
   ['get', '/api/users/blocked'],
   ['put', '/api/users/me/banner'],
+  ['post', '/api/users/me/came-from'],
   // Part 3 Task 2: changing the sign-in email and closing the account are members' own (a guest's address is them).
   ['post', '/api/users/me/email/code'],
   ['post', '/api/users/me/email/verify'],

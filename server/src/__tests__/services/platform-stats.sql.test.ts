@@ -11,7 +11,7 @@ jest.mock('../../realtime/fanout', () => ({ fanoutAdminEntities: jest.fn().mockR
 
 import type { PlatformStats } from '@rsn/shared';
 import { readPlatformStats } from '../../services/stats/platform-stats.service';
-import { recordEmailClick, recordEmailSent, recordSignIn } from '../../services/stats/stats-records';
+import { recordEmailClick, recordEmailSent, recordSignIn, recordSignupSource } from '../../services/stats/stats-records';
 
 suite('platform stats on a real Postgres (rolled back)', () => {
   const [host, ann, bob, cat, old, guest, pod, conv, past, soon, far, dropped] = Array.from({ length: 12 }, () => randomUUID());
@@ -81,6 +81,30 @@ suite('platform stats on a real Postgres (rolled back)', () => {
   it('events: who took a place and who came, without the host, cancelled events or empty far-off dates', async () => {
     const mine = (s: PlatformStats) => s.events.filter((e) => e.title === 'Stats event').map((e) => [e.id, e.registered, e.attended, e.upcoming]);
     expect(mine(await readPlatformStats('7'))).toEqual([[soon, 1, 0, true], [past, 2, 1, false]]);
+  });
+  it('meetings: booked, held and by how many, a cancelled one and one started on the spot', async () => {
+    const [a, b] = [ann, old].sort();
+    await sql(`INSERT INTO meetings (conversation_id, user_a_id, user_b_id, start_at, duration_min, kind, status, confirmed_by) VALUES ($1, $2, $3, NOW() + INTERVAL '4 days', 30, 'video', 'cancelled', $2)`, [conv, a, b]);
+    await sql(`INSERT INTO meetings (conversation_id, user_a_id, user_b_id, start_at, duration_min, kind, status, confirmed_by, source, joined_a_at, joined_b_at)
+               VALUES ($1, $2, $3, NOW() - INTERVAL '5 days', 30, 'video', 'scheduled', $2, 'instant', NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days')`, [conv, a, b]);
+    const [n, was] = [(await readPlatformStats('7')).meetings, before['7'].meetings];
+    // One nobody else joined, one held, one cancelled; the one started on the spot is held but was never booked.
+    expect([n.booked - was.booked, n.cancelled - was.cancelled, n.held - was.held, n.members - was.members]).toEqual([3, 1, 2, 2]);
+  });
+  it('sign up steps, and the source kept once, only for a new account, with an invite over it', async () => {
+    await sql(`UPDATE users SET onboarding_status = 'in_progress' WHERE id = $1`, [ann]);
+    await sql(`UPDATE users SET onboarding_status = 'completed', onboarding_completed = TRUE WHERE id = $1`, [bob]);
+    await sql(`UPDATE users SET created_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, [ann]);
+    await recordSignupSource(ann, 'luma'); await recordSignupSource(ann, 'linkedin'); await recordSignupSource(bob, 'luma');
+    const of = (s: PlatformStats, source: string | null) => s.sources.find((x) => x.source === source)?.count ?? 0;
+    let n = await readPlatformStats('30');
+    const step = (k: keyof PlatformStats['signup']) => n.signup[k] - before['30'].signup[k];
+    expect([step('joined'), step('started'), step('finished'), step('didSomething')]).toEqual([2, 2, 1, 1]);
+    expect([of(n, 'luma') - of(before['30'], 'luma'), of(n, 'linkedin') - of(before['30'], 'linkedin'), of(n, null) - of(before['30'], null)]).toEqual([1, 0, 1]);
+    expect(n.sources.reduce((sum, s) => sum + s.count, 0)).toBe(n.signup.joined);
+    await sql(`UPDATE users SET invited_by_user_id = $2 WHERE id = $1`, [ann, host]);
+    n = await readPlatformStats('30');
+    expect([of(n, 'luma') - of(before['30'], 'luma'), of(n, 'invite') - of(before['30'], 'invite')]).toEqual([0, 1]);
   });
   it('emails: sent and clicked once each', async () => {
     const of = (s: PlatformStats) => s.emails.kinds.find((k) => k.kind === 'event') ?? { sent: 0, clicked: 0 };

@@ -1,7 +1,7 @@
 // The two things the platform's stats need recorded as they happen: a sign-in, and an email with the first opening of a
 // link in it (migration 178). Recording never stops the sign-in or the email it is about.
 import { v4 as uuid } from 'uuid';
-import type { EmailKind } from '@rsn/shared';
+import type { EmailKind, SignupSource } from '@rsn/shared';
 import config from '../../config';
 import logger from '../../config/logger';
 import { query } from '../../db';
@@ -21,6 +21,13 @@ export async function recordSignIn(userId: string): Promise<void> {
   } catch (err) {
     logger.warn({ err, userId }, 'stats: a sign-in was not recorded');
   }
+}
+
+/** Where a new member came from, for an account made in the last day that has no answer yet; anything else is left. */
+export async function recordSignupSource(userId: string, source: SignupSource): Promise<void> {
+  const done = await query(
+    `UPDATE users SET signup_source = $2 WHERE id = $1 AND signup_source IS NULL AND created_at > NOW() - INTERVAL '1 day'`, [userId, source]);
+  if (done.rowCount) void fanoutAdminEntities('analytics');
 }
 
 /** The name of the mark an email's links carry; the client takes it out of the address (features/stats/email-click.ts). */

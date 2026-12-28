@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { STATS_PERIODS, formatEventTime, type EmailKind, type PlatformStats, type StatsPeriod } from '@rsn/shared';
+import { STATS_PERIODS, formatEventTime, type EmailKind, type PlatformStats, type SignupSource, type StatsPeriod } from '@rsn/shared';
 import Card from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -16,6 +16,11 @@ const PERIOD_LABEL: Record<StatsPeriod, string> = { '7': 'Last 7 days', '30': 'L
 const KIND_LABEL: Record<EmailKind, string> = {
   'sign-in': 'Sign in links and codes', invite: 'Invites', event: 'Events', meeting: '1:1 meetings', messages: 'Messages',
   suggestion: 'Someone to meet', digest: 'Daily and weekly round ups', application: 'Asking to join', staff: 'To the team',
+};
+
+const SOURCE_LABEL: Record<SignupSource, string> = {
+  luma: 'Luma', linkedin: 'LinkedIn', whatsapp: 'WhatsApp', email: 'Email', invite: 'Invited by a member', search: 'A search engine',
+  website: 'rsn.network', other: 'Another site', direct: 'Opened the address themselves',
 };
 
 function Figure({ label, value, children }: { label: string; value: number; children?: ReactNode }) {
@@ -78,6 +83,38 @@ function Stats({ d }: { d: PlatformStats }) {
           <Row name="Had a 1:1 meeting" sub="Both people joined the call" figures={[['People', a.hadMeeting]]} />
         </ul></Card>
       </Section>
+      {d.meetings && (
+        <Section title="1:1 meetings" note="Took place means both people joined, calls started on the spot included.">
+          <Card className="!p-0"><ul data-testid="stats-meetings">
+            <Row name="Booked" sub={d.meetings.cancelled ? `${d.meetings.cancelled} of them cancelled` : undefined} figures={[['Meetings', d.meetings.booked]]} />
+            <Row name="Took place" figures={[['Meetings', d.meetings.held]]} />
+            <Row name="Members who had at least one" figures={[['People', d.meetings.members]]} />
+          </ul></Card>
+        </Section>
+      )}
+      {d.signup && (
+        <Section title="Sign up steps" note="Of the people who joined in this period, how far each has got.">
+          <Card className="!p-0"><ul data-testid="stats-signup">
+            <Row name="Made an account" figures={[['People', d.signup.joined]]} />
+            <Row name="Started their profile" figures={[['People', `${d.signup.started}${rate(d.signup.started, d.signup.joined)}`]]} />
+            <Row name="Finished their profile" figures={[['People', `${d.signup.finished}${rate(d.signup.finished, d.signup.joined)}`]]} />
+            <Row name="Then did one thing" sub="A message, a pod, an event or a meeting" figures={[['People', `${d.signup.didSomething}${rate(d.signup.didSomething, d.signup.joined)}`]]} />
+          </ul></Card>
+        </Section>
+      )}
+      {d.sources && (
+        <Section title="Where new users came from" note="Member invites are counted from the start. The rest is counted from 29 Dec 2026.">
+          <Card className="!p-0">
+            {d.sources.length === 0 ? <p className="px-4 py-6 text-sm text-gray-600">Nobody joined in this period.</p> : (
+              <ul data-testid="stats-sources">
+                {d.sources.map((s) => (
+                  <Row key={s.source ?? 'unknown'} name={s.source ? SOURCE_LABEL[s.source] : 'Not known'} figures={[['People', `${s.count}${rate(s.count, d.signup.joined)}`]]} />
+                ))}
+              </ul>
+            )}
+          </Card>
+        </Section>
+      )}
       <Section title="Events" note="Attended means they came into the live event. The host is not counted.">
         <Card className="!p-0">
           {d.events.length === 0 ? <p className="px-4 py-6 text-sm text-gray-600">No events in this period.</p> : (

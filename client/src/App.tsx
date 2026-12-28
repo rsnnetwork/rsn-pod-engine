@@ -84,6 +84,7 @@ import OnboardingFlow from '@/features/onboarding/OnboardingFlow';
 import ToastContainer from '@/components/ui/Toast';
 import CallLayer from '@/features/calls/CallLayer';
 import { CALL_LINK_BASE_PATH, EVENT_LINK_BASE_PATH } from '@rsn/shared';
+import useTellCameFrom from '@/features/stats/useTellCameFrom';
 import CallLinkPage from '@/features/call/CallLinkPage';
 import GuestHome from '@/features/call/GuestHome';
 import { GUEST_HOME_PATH } from '@/features/call/guest-routes';
@@ -241,6 +242,7 @@ export default function App() {
   // sounds.
   const signedInId = useAuthStore((s) => (s.isAuthenticated ? s.user?.id : undefined));
   useTabTitleCount();
+  useTellCameFrom();
   useMessageChime(signedInId);
   // A voice note this member has not sent, kept in a conversation: closing or reloading the tab from ANY page asks
   // first, the full-screen ones outside the shell too (a profile, the meeting room, a live event, onboarding), since

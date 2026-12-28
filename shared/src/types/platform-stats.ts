@@ -7,6 +7,10 @@ export type StatsPeriod = (typeof STATS_PERIODS)[number];
 export const EMAIL_KINDS = ['sign-in', 'invite', 'event', 'meeting', 'messages', 'suggestion', 'digest', 'application', 'staff'] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
+/** Where a new member came from. 'direct': typed or opened from somewhere that does not say. */
+export const SIGNUP_SOURCES = ['luma', 'linkedin', 'whatsapp', 'email', 'invite', 'search', 'website', 'other', 'direct'] as const;
+export type SignupSource = (typeof SIGNUP_SOURCES)[number];
+
 export interface PlatformStatsEvent {
   id: string;
   title: string;
@@ -28,5 +32,11 @@ export interface PlatformStats {
   /** Members who did at least one of the four; one person can be in several. */
   active: { people: number; sentMessage: number; joinedPod: number; registeredForEvent: number; hadMeeting: number };
   events: PlatformStatsEvent[];
+  /** 1:1 meetings. `held`: both people joined the call. `members`: people who had at least one of those. */
+  meetings: { booked: number; cancelled: number; held: number; members: number };
+  /** Of the people who joined in the period, how far each has got since. */
+  signup: { joined: number; started: number; finished: number; didSomething: number };
+  /** Of the same people; null is not known. */
+  sources: Array<{ source: SignupSource | null; count: number }>;
   emails: { since: string | null; kinds: Array<{ kind: EmailKind; sent: number; clicked: number }> };
 }

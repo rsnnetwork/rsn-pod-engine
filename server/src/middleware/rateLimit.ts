@@ -1366,7 +1366,8 @@ export const myProfileReviewWriteLimiter = oneBucketLimit('my-profile-review-wri
 /** An event page's read of its monthly repeating (22 Dec 2026). */
 export const eventRepeatReadLimiter = oneBucketLimit('event-repeat-read', 60 * 1000, 120);
 
-// A link opened from one of our emails (28 Dec 2026, routes/email-clicks). Public, so it is counted per address.
+// A link opened from one of our emails (28 Dec 2026, routes/email-clicks), and where a new member came from (routes/users).
+// Signed out it is counted per address.
 export const emailClickLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,

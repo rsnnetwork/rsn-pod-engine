@@ -8,6 +8,7 @@ jest.mock('../../realtime/fanout', () => ({ fanoutAdminEntities: (...a: unknown[
 
 import { markLinks, recordEmailClick, recordEmailSent, recordSignIn } from '../../services/stats/stats-records';
 import { receiveEmailMark, reportEmailClick } from '../../../../client/src/features/stats/email-click';
+import { noteCameFrom, sourceOf, tellCameFrom } from '../../../../client/src/features/stats/came-from';
 import { changeLine, rate, sinceLine } from '../../../../client/src/features/admin/analytics/platform-stats';
 
 const ID = '3f2b8c1e-1111-4222-8333-444455556666';
@@ -61,6 +62,41 @@ describe('the mark in the client', () => {
     expect(send).not.toHaveBeenCalled();
     await expect(reportEmailClick(ID, send)).resolves.toBeUndefined();
     expect(send).toHaveBeenCalledWith('/email-clicks', { id: ID });
+  });
+});
+
+describe('where someone came from', () => {
+  const at = (path: string) => { const u = new URL(path, 'https://app.rsn.network'); return { search: u.search, pathname: u.pathname, hash: u.hash, hostname: u.hostname }; };
+  it.each([
+    ['/events?src=whatsapp', '', false, 'whatsapp'], ['/events?utm_source=LinkedIn', '', false, 'linkedin'], ['/?utm_source=partner', '', false, 'other'],
+    ['/events', 'https://luma.com/x', false, 'luma'], ['/events', 'https://lu.ma/', false, 'luma'], ['/', 'https://www.linkedin.com/', false, 'linkedin'],
+    ['/', 'https://lnkd.in/abc', false, 'linkedin'], ['/', 'android-app://com.linkedin.android/', false, 'linkedin'], ['/', 'https://web.whatsapp.com/', false, 'whatsapp'],
+    ['/', 'https://www.google.co.uk/', false, 'search'], ['/', 'https://rsn.network/', false, 'website'], ['/', 'https://notluma.com/', false, 'other'],
+    ['/invite/ABC', 'https://www.linkedin.com/', false, 'invite'], ['/sessions/1', '', true, 'email'], ['/', '', false, 'direct'],
+    ['/auth/verify?token=x', '', true, null], ['/', 'https://accounts.google.com/', false, null], ['/', 'https://app.rsn.network/x', false, null],
+  ])('%s from %p', (path, referrer, email, source) => { expect(sourceOf(at(path), referrer, email)).toBe(source); });
+
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
+  const past = { state: null, replaceState: jest.fn() };
+  const visit = (path: string, referrer = '') => noteCameFrom(at(path), referrer, false, past, store);
+  it('the first answer stays, unless it was only "direct"; ?src= leaves the address and the rest stays', () => {
+    kept.clear(); visit('/'); visit('/events', 'https://luma.com/x'); visit('/', 'https://www.linkedin.com/');
+    expect([...kept.values()]).toEqual(['luma']);
+    expect(past.replaceState).not.toHaveBeenCalled();
+    visit('/events?src=whatsapp&a=b%20c#x');
+    expect(past.replaceState).toHaveBeenCalledWith(null, '', '/events?a=b%20c#x');
+  });
+  it('is told once, and again next time when it did not arrive', async () => {
+    kept.clear(); visit('/events', 'https://luma.com/x');
+    const send = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+    await tellCameFrom(store, send); await tellCameFrom(store, send); await tellCameFrom(store, send);
+    expect(send.mock.calls).toEqual([['/users/me/came-from', { source: 'luma' }], ['/users/me/came-from', { source: 'luma' }]]);
+  });
+  it('a browser that keeps nothing stops nothing', async () => {
+    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => undefined, removeItem: () => undefined };
+    expect(() => noteCameFrom(at('/'), '', false, past, broken)).not.toThrow();
+    await expect(tellCameFrom(broken, jest.fn())).resolves.toBeUndefined();
   });
 });
 

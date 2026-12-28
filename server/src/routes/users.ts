@@ -17,9 +17,11 @@ import * as blockService from '../services/block/block.service';
 import { endCallsOnBlock } from '../services/dm/meeting-call.service';
 import logger from '../config/logger';
 import { listUserEntities } from '../services/entity/entity.service';
+import { SIGNUP_SOURCES } from '@rsn/shared';
+import { recordSignupSource } from '../services/stats/stats-records';
 import { cityVisibilityChanged } from '../services/people/city.service';
 import { getAvatarBlob } from '../services/onboarding/avatar.service';
-import { entityReadLimiter } from '../middleware/rateLimit';
+import { emailClickLimiter, entityReadLimiter } from '../middleware/rateLimit';
 import {
   accountAudience,
   fanoutAccountAudience,
@@ -198,6 +200,22 @@ const photoInBodyLimit = (req: Request, res: Response, next: NextFunction) => {
   if (typeof avatarUrl === 'string' && avatarUrl.startsWith('data:')) return avatarWriteLimiter(req, res, next);
   return next();
 };
+
+// Where a new member came from, told once by the browser that brought them (28 Dec 2026).
+router.post(
+  '/me/came-from',
+  authenticate,
+  emailClickLimiter,
+  validate(z.object({ source: z.enum(SIGNUP_SOURCES) })),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await recordSignupSource(req.user!.userId, req.body.source);
+      res.json({ success: true, data: { noted: true } } satisfies ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 router.put(
   '/me',
