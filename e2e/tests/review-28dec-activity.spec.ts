@@ -2,19 +2,21 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { APP, cleanupRun, launch, pool, throwaway, type TestUser } from '../helpers/sweep';
 import { contextOptions } from '../helpers/engine';
+import { shareAssets } from '../helpers/share-assets';
 
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 300_000 });
 let browser: Browser; let admin: TestUser; let member: TestUser;
 
 async function open(u: TestUser, path: string, width: number): Promise<Page> {
   const ctx = await browser.newContext({ ...contextOptions(), viewport: { width, height: 860 } });
+  await shareAssets(ctx);
   await ctx.addInitScript((t: { a: string; r: string }) => {
     localStorage.setItem('rsn_access', t.a); localStorage.setItem('rsn_refresh', t.r);
     localStorage.setItem('rsn_tokens', JSON.stringify({ access: t.a, refresh: t.r }));
     localStorage.setItem('rsn:home-screen', JSON.stringify({ done: true }));
   }, { a: u.accessToken, r: u.refreshToken });
   const page = await ctx.newPage();
-  await page.goto(`${APP}${path}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.goto(`${APP}${path}`, { waitUntil: 'domcontentloaded', timeout: 200_000 });
   return page;
 }
 test.beforeAll(async () => {

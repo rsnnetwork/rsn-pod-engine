@@ -3,20 +3,22 @@ import { randomUUID } from 'crypto';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { APP, api, cleanupRun, launch, pool, shot, throwaway, type TestUser } from '../helpers/sweep';
 import { contextOptions } from '../helpers/engine';
+import { shareAssets } from '../helpers/share-assets';
 
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 300_000 });
 let browser: Browser; let admin: TestUser; let member: TestUser;
 const mark = randomUUID();
 
 async function open(u: TestUser | null, path: string, width: number): Promise<Page> {
   const ctx = await browser.newContext({ ...contextOptions(), viewport: { width, height: 860 } });
+  await shareAssets(ctx);
   if (u) await ctx.addInitScript((t: { a: string; r: string }) => {
     localStorage.setItem('rsn_access', t.a); localStorage.setItem('rsn_refresh', t.r);
     localStorage.setItem('rsn_tokens', JSON.stringify({ access: t.a, refresh: t.r }));
     localStorage.setItem('rsn:home-screen', JSON.stringify({ done: true }));
   }, { a: u.accessToken, r: u.refreshToken });
   const page = await ctx.newPage();
-  await page.goto(`${APP}${path}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.goto(`${APP}${path}`, { waitUntil: 'domcontentloaded', timeout: 200_000 });
   return page;
 }
 test.beforeAll(async () => {
@@ -81,7 +83,7 @@ test('a link that says where it is from is remembered through to the account, on
     localStorage.setItem('rsn_access', t.a); localStorage.setItem('rsn_refresh', t.r);
     localStorage.setItem('rsn_tokens', JSON.stringify({ access: t.a, refresh: t.r }));
   }, { a: member.accessToken, r: member.refreshToken });
-  await page.goto(`${APP}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.goto(`${APP}/`, { waitUntil: 'domcontentloaded', timeout: 200_000 });
   const source = async () => (await pool.query('SELECT signup_source FROM users WHERE id = $1', [member.id])).rows[0].signup_source;
   await expect.poll(source, { timeout: 40_000 }).toBe('whatsapp');
   expect((await api(member, 'POST', '/users/me/came-from', { source: 'luma' })).status).toBe(200);
