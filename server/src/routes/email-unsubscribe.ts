@@ -17,6 +17,7 @@ import { emailUnsubscribeLimiter } from '../middleware/rateLimit';
 import { readUnsubscribeToken } from '../services/notification-email/notification-digest.service';
 import { readSuggestionUnsubscribeToken } from '../services/notification-email/person-suggestion.service';
 import * as prefsService from '../services/notification-prefs/notification-prefs.service';
+import { recordUnsubscribe } from '../services/stats/stats-records';
 import { emitEntities, getRealtimeIo } from '../realtime/emit';
 import { E } from '../realtime/entities';
 import config from '../config';
@@ -81,6 +82,7 @@ router.post(
         return;
       }
       await prefsService.updatePrefs(userId, { weekly_digest: false });
+      await recordUnsubscribe(userId, 'weekly');
       res.send(unsubscribePage({
         title: 'Done',
         line: 'You will no longer get the weekly email. You can turn it back on any time in your email settings.',
@@ -136,6 +138,7 @@ router.post(
         return;
       }
       await prefsService.updatePrefs(userId, { person_suggestions: false });
+      await recordUnsubscribe(userId, 'suggestions');
       res.send(unsubscribePage({
         title: 'Done',
         line: 'You will no longer get emails about people worth meeting. You can turn them back on any time in your email settings.',

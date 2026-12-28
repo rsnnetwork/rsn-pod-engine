@@ -2,10 +2,10 @@
 // and attendance per event, and email clicks, for 7 days, 30 days or all time.
 import { EMAIL_KINDS, type EmailKind, type PlatformStats, type PlatformStatsEvent, type SignupSource, type StatsPeriod } from '@rsn/shared';
 import { query } from '../../db';
+import { readPlatformActivity } from './platform-activity.service';
+import { SINCE } from './stats-period';
 
 const EVENTS_MAX = 60;
-/** When a period starts; $1 is its days, NULL for all time. */
-const SINCE = `COALESCE(NOW() - make_interval(days => $1::int), '-infinity'::timestamptz)`;
 /** Who did what since the period began, one row a person and a thing: the four that make someone active. */
 const DID = `
        SELECT from_user_id AS user_id, 'message' AS what FROM direct_messages WHERE kind = 'user' AND created_at >= ${SINCE}
@@ -115,7 +115,8 @@ async function sources(days: number | null): Promise<PlatformStats['sources']> {
 
 export async function readPlatformStats(period: StatsPeriod): Promise<PlatformStats> {
   const days = period === 'all' ? null : Number(period);
-  const [n, l, a, e, m, k, s, f] = await Promise.all([
-    newUsers(days), logins(days), active(days), events(days), emails(days), meetings(days), signup(days), sources(days)]);
-  return { period, newUsers: n, logins: l, active: a, events: e, emails: m, meetings: k, signup: s, sources: f };
+  const [n, l, a, e, m, k, s, f, activity] = await Promise.all([
+    newUsers(days), logins(days), active(days), events(days), emails(days), meetings(days), signup(days), sources(days),
+    readPlatformActivity(days)]);
+  return { period, newUsers: n, logins: l, active: a, events: e, emails: m, meetings: k, signup: s, sources: f, activity };
 }

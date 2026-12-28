@@ -10,7 +10,9 @@ import { Spinner } from '@/components/ui/Spinner';
 import { E } from '@/realtime/entities';
 import { cn } from '@/lib/utils';
 import api from '@/lib/api';
+import PlatformActivityStats from './PlatformActivityStats';
 import { changeLine, rate, sinceLine } from './platform-stats';
+import { Row, Section } from './stats-parts';
 
 const PERIOD_LABEL: Record<StatsPeriod, string> = { '7': 'Last 7 days', '30': 'Last 30 days', all: 'All time' };
 const KIND_LABEL: Record<EmailKind, string> = {
@@ -30,36 +32,6 @@ function Figure({ label, value, children }: { label: string; value: number; chil
       <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{value.toLocaleString('en-GB')}</p>
       {children && <div className="mt-1 text-[13px] text-gray-600">{children}</div>}
     </Card>
-  );
-}
-
-function Section({ title, note, children }: { title: string; note: string; children: ReactNode }) {
-  return (
-    <section className="mt-6">
-      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
-      <p className="mb-2 text-[13px] text-gray-600">{note}</p>
-      {children}
-    </section>
-  );
-}
-
-/** Two numbers beside a name, on one line where there is room. */
-function Row({ name, sub, figures }: { name: ReactNode; sub?: string; figures: Array<[string, string | number]> }) {
-  return (
-    <li className="flex flex-col gap-1 border-t border-gray-100 px-4 py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="min-w-0">
-        <div className="text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{name}</div>
-        {sub && <div className="text-[13px] text-gray-600">{sub}</div>}
-      </div>
-      <dl className="flex shrink-0 gap-5">
-        {figures.map(([label, value]) => (
-          <div key={label} className="sm:w-20 sm:text-right">
-            <dt className="text-[12px] text-gray-600">{label}</dt>
-            <dd className="text-sm font-semibold tabular-nums text-gray-900">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </li>
   );
 }
 
@@ -142,6 +114,7 @@ function Stats({ d }: { d: PlatformStats }) {
           )}
         </Card>
       </Section>
+      {d.activity && <PlatformActivityStats d={d.activity} />}
     </>
   );
 }

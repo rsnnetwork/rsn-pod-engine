@@ -11,6 +11,20 @@ export type EmailKind = (typeof EMAIL_KINDS)[number];
 export const SIGNUP_SOURCES = ['luma', 'linkedin', 'whatsapp', 'email', 'invite', 'search', 'website', 'other', 'direct'] as const;
 export type SignupSource = (typeof SIGNUP_SOURCES)[number];
 
+export interface PlatformStatsMember { id: string; name: string }
+/** The last set. `inactive` and `quietPods` are as of now; the rest is the period's. Lists are capped, counts are not. */
+export interface PlatformActivity {
+  inactive: { count: number; people: Array<PlatformStatsMember & { lastActiveAt: string | null }> };
+  /** `closed`: by themselves. `byName`: who did it, when it was someone else. */
+  left: { count: number; people: Array<PlatformStatsMember & { at: string; how: 'closed' | 'removed' | 'suspended'; byName: string | null }> };
+  attendees: { firstTime: number; returning: number };
+  messages: { sent: number; started: number; answered: number };
+  made: { pods: number; circles: number };
+  quietPods: Array<{ id: string; name: string; lastActivityAt: string }>;
+  invites: { sent: number; joined: number };
+  unsubscribes: { weekly: number; suggestions: number };
+}
+
 export interface PlatformStatsEvent {
   id: string;
   title: string;
@@ -38,5 +52,6 @@ export interface PlatformStats {
   signup: { joined: number; started: number; finished: number; didSomething: number };
   /** Of the same people; null is not known. */
   sources: Array<{ source: SignupSource | null; count: number }>;
+  activity: PlatformActivity;
   emails: { since: string | null; kinds: Array<{ kind: EmailKind; sent: number; clicked: number }> };
 }

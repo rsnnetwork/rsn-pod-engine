@@ -8768,3 +8768,9 @@ Release 3, on the same page:
 1. **1:1 meetings**: booked (and how many were cancelled), took place (both people joined, calls started on the spot included), and members who had at least one.
 2. **Sign up steps**, of the people who joined in the period: made an account, started their profile, finished it, then did one of the four things that make someone active.
 3. **Where new users came from**: Luma, LinkedIn, WhatsApp, email, a member's invite, a search engine, rsn.network, another site, or directly. Member invites come from the records, so they count from the start. The rest is kept from this release (migration 179, users.signup_source): the browser remembers where it first came from and tells the server once, for an account under a day old. WhatsApp and many apps hide where a link was opened, so a link shared there says it itself: add ?src=whatsapp (or linkedin, luma, email). A sign-in finished on another device is not known.
+
+## 2026-12-28 - Shradha's review of 28 December, release 4: the last stats
+
+On the same Platform page: first time and returning event attendees; messages sent, conversations started and answered; new pods and circles; invites sent and joined; unsubscribes from the link in an email (migration 180, email_unsubscribes, counted from the day it runs); members who left or were removed, with who did it and when; members not active for 30 days, by name; pods quiet for 14 days, by name.
+
+Not there, because nothing records it: a typed reason for leaving or being removed, emails opened, and replies to emails (they go to the mailbox, not the platform).

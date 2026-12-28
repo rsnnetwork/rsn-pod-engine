@@ -11,7 +11,7 @@ jest.mock('../../realtime/fanout', () => ({ fanoutAdminEntities: jest.fn().mockR
 
 import type { PlatformStats } from '@rsn/shared';
 import { readPlatformStats } from '../../services/stats/platform-stats.service';
-import { recordEmailClick, recordEmailSent, recordSignIn, recordSignupSource } from '../../services/stats/stats-records';
+import { recordEmailClick, recordEmailSent, recordSignIn, recordSignupSource, recordUnsubscribe } from '../../services/stats/stats-records';
 
 suite('platform stats on a real Postgres (rolled back)', () => {
   const [host, ann, bob, cat, old, guest, pod, conv, past, soon, far, dropped] = Array.from({ length: 12 }, () => randomUUID());
@@ -105,6 +105,39 @@ suite('platform stats on a real Postgres (rolled back)', () => {
     await sql(`UPDATE users SET invited_by_user_id = $2 WHERE id = $1`, [ann, host]);
     n = await readPlatformStats('30');
     expect([of(n, 'luma') - of(before['30'], 'luma'), of(n, 'invite') - of(before['30'], 'invite')]).toEqual([0, 1]);
+  });
+  it('returning attendees, messages answered, invites and unsubscribes', async () => {
+    await sql(`UPDATE sessions SET scheduled_at = NOW() - INTERVAL '50 days' WHERE id = $1`, [far]);
+    await sql(`INSERT INTO session_participants (session_id, user_id, status, joined_at, created_at) VALUES ($1, $2, 'left', NOW() - INTERVAL '50 days', NOW() - INTERVAL '50 days')`, [far, ann]);
+    await sql(`UPDATE session_participants SET joined_at = NOW() - INTERVAL '2 days' WHERE session_id = $1 AND user_id = $2`, [past, bob]);
+    await sql(`INSERT INTO direct_messages (conversation_id, from_user_id, content, kind) VALUES ($1, $2, 'back', 'user')`, [conv, old]);
+    await sql(`INSERT INTO invites (code, type, inviter_id, pod_id, status, use_count, accepted_at) VALUES ('d28a', 'pod', $1, $2, 'accepted', 1, NOW()), ('d28b', 'pod', $1, $2, 'pending', 0, NULL)`, [host, pod]);
+    await recordUnsubscribe(ann, 'weekly'); await recordUnsubscribe(ann, 'weekly'); await recordUnsubscribe(ann, 'suggestions');
+    const [n, was] = [(await readPlatformStats('7')).activity, before['7'].activity];
+    expect([n.attendees.firstTime - was.attendees.firstTime, n.attendees.returning - was.attendees.returning]).toEqual([1, 1]);
+    expect([n.messages.sent - was.messages.sent, n.messages.started - was.messages.started, n.messages.answered - was.messages.answered]).toEqual([3, 1, 1]);
+    expect([n.invites.sent - was.invites.sent, n.invites.joined - was.invites.joined]).toEqual([2, 1]);
+    expect([n.unsubscribes.weekly - was.unsubscribes.weekly, n.unsubscribes.suggestions - was.unsubscribes.suggestions]).toEqual([1, 1]);
+    expect(n.made.pods - was.made.pods).toBe(1);
+  });
+  it('who went quiet, who left and how, and which pods are quiet', async () => {
+    await sql(`UPDATE users SET last_active_at = NOW() - INTERVAL '31 days' WHERE id = ANY($1::uuid[])`, [[cat, guest]]);
+    await sql(`UPDATE users SET last_active_at = NOW() - INTERVAL '29 days' WHERE id = $1`, [old]);
+    await sql(`UPDATE pods SET status = 'active', created_at = NOW() - INTERVAL '60 days' WHERE id = $1`, [pod]);
+    const quiet = randomUUID();
+    await sql(`INSERT INTO pods (id, name, pod_type, status, created_by, created_at) VALUES ($1, 'Quiet pod', 'speed_networking', 'active', $2, NOW() - INTERVAL '15 days')`, [quiet, host]);
+    let n = (await readPlatformStats('7')).activity;
+    const ids = (list: Array<{ id: string }>) => list.map((x) => x.id);
+    expect(ids(n.inactive.people)).toContain(cat);
+    for (const id of [old, guest]) expect(ids(n.inactive.people)).not.toContain(id);
+    expect(ids(n.quietPods)).toContain(quiet); expect(ids(n.quietPods)).not.toContain(pod);
+    await sql(`UPDATE users SET status = 'deactivated' WHERE id = ANY($1::uuid[])`, [[cat, bob]]);
+    await sql(`UPDATE users SET status = 'suspended' WHERE id = $1`, [ann]);
+    await sql(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, details) VALUES ($1, 'user.closed_self', 'user', $1, '{}'), ($3, 'user.deleted', 'user', $2, '{}'), ($3, 'user.status_changed', 'user', $4, '{"status":"suspended"}')`, [cat, bob, host, ann]);
+    n = (await readPlatformStats('7')).activity;
+    const how = (id: string) => n.left.people.filter((p) => p.id === id).map((p) => [p.how, p.byName]);
+    expect([how(cat), how(bob), how(ann)]).toEqual([[['closed', null]], [['removed', 'T']], [['suspended', 'T']]]);
+    expect(ids(n.inactive.people)).not.toContain(cat);
   });
   it('emails: sent and clicked once each', async () => {
     const of = (s: PlatformStats) => s.emails.kinds.find((k) => k.kind === 'event') ?? { sent: 0, clicked: 0 };

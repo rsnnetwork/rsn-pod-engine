@@ -30,6 +30,18 @@ export async function recordSignupSource(userId: string, source: SignupSource): 
   if (done.rowCount) void fanoutAdminEntities('analytics');
 }
 
+/** Someone stopped an email from the link in it. A second press the same day is the same one. Never in the way of it. */
+export async function recordUnsubscribe(userId: string, kind: 'weekly' | 'suggestions'): Promise<void> {
+  try {
+    await query(
+      `INSERT INTO email_unsubscribes (user_id, kind) SELECT $1, $2
+        WHERE NOT EXISTS (SELECT 1 FROM email_unsubscribes WHERE user_id = $1 AND kind = $2 AND created_at > NOW() - INTERVAL '1 day')`, [userId, kind]);
+    void fanoutAdminEntities('analytics');
+  } catch (err) {
+    logger.warn({ err, userId }, 'unsubscribe not counted (non-fatal)');
+  }
+}
+
 /** The name of the mark an email's links carry; the client takes it out of the address (features/stats/email-click.ts). */
 export const EMAIL_MARK = 'em';
 

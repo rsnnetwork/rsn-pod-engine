@@ -9,7 +9,7 @@ jest.mock('../../realtime/fanout', () => ({ fanoutAdminEntities: (...a: unknown[
 import { markLinks, recordEmailClick, recordEmailSent, recordSignIn } from '../../services/stats/stats-records';
 import { receiveEmailMark, reportEmailClick } from '../../../../client/src/features/stats/email-click';
 import { noteCameFrom, sourceOf, tellCameFrom } from '../../../../client/src/features/stats/came-from';
-import { changeLine, rate, sinceLine } from '../../../../client/src/features/admin/analytics/platform-stats';
+import { leftLine, changeLine, rate, sinceLine } from '../../../../client/src/features/admin/analytics/platform-stats';
 
 const ID = '3f2b8c1e-1111-4222-8333-444455556666';
 beforeEach(() => { mockQuery.mockReset().mockResolvedValue({ rows: [], rowCount: 1 }); mockFanout.mockClear(); });
@@ -98,6 +98,13 @@ describe('where someone came from', () => {
     expect(() => noteCameFrom(at('/'), '', false, past, broken)).not.toThrow();
     await expect(tellCameFrom(broken, jest.fn())).resolves.toBeUndefined();
   });
+});
+
+it('says who removed an account, or that they closed it themselves', () => {
+  const p = { id: 'x', name: 'X', at: '2026-12-22T10:00:00.000Z' };
+  expect(leftLine({ ...p, how: 'closed', byName: null })).toBe('Closed their own account, 22 Dec 2026');
+  expect(leftLine({ ...p, how: 'removed', byName: 'Stefan' })).toBe('Removed by Stefan, 22 Dec 2026');
+  expect(leftLine({ ...p, how: 'suspended', byName: null })).toBe('Suspended or banned, 22 Dec 2026');
 });
 
 it('the words beside the numbers', () => {
