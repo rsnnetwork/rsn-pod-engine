@@ -107,7 +107,9 @@ test('at 360px the search box, a row and its buttons fit the window and are 44px
   await gotoRetry(page, `${APP}/people/everyone`);
   await page.getByLabel('Search everyone').fill(TAG);
   const row = page.locator(`[data-person-id="${listed.id}"]`);
-  await expect(row).toBeVisible({ timeout: 15_000 });
+  // The row is in the unsearched list too, further down: measure once the search has narrowed it.
+  await expect(page.locator('[data-person-id]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(row).toBeVisible();
   await expectReachable(page, page.getByLabel('Search everyone'), 'search box');
   await expectReachable(page, row.getByRole('link', { name: /View profile of/ }), 'View profile');
   await expectReachable(page, row.getByRole('button', { name: 'Request sent' }), 'request button');

@@ -8732,3 +8732,15 @@ Verified: server suite 380 suites and 7,761 tests (1 skipped), tsc on server and
 Not verified here: how emails look in real mail clients (the Resend key is send-only), a real LinkedIn lookup on the preview (one would spend a paid lookup), physical phones.
 
 Open (for Ali): entity admins cannot remove a member, and admin succession counts fans and followers, so plan entity moderation before Entities opens beyond the client. Also open: a daily cap on paid lookups across v1 and v2; Your profile calls Gravatar on each view for members with no photo; the live event's "Back to Main Room" button is 36 px tall on a phone.
+
+## 2026-12-28 - Shradha's platform review of 28 December, release 1: the five fixes
+
+Source: "platform review as of 28th Dec.pdf". Release 1 is part 1 of it; the stats (part 2) follow in their own releases, in the document's order.
+
+1. **Register in one press.** Each monthly event in the box on Events and For You has Register, which becomes Going, and a smaller View link. An event that cannot take someone in one press (full, asks something first, needs the host's yes) opens its own page with the server's sentence. The signed-out Events page already had Register.
+2. **City.** Nothing was broken: Your city lists only members who added a city there, and only two had. Everyone now also finds people by the place on their public card and shows it, and an empty Your city links there with the city filled in.
+3. **Who removed an account.** Users shows "Closed by the member on ..." or "Removed by ... on ..." from audit_log (kept since 23 Sep 2026; nothing is shown for older changes). Nobody was added back.
+4. **Users and People** both stay, each with a line saying what it is for and a link to the other.
+5. **Front page.** app.rsn.network's front page has only the logo at the top; Sign in and the other pages are in the footer. rsn.network is a separate Lovable site; words typed on its new front page arrive after the "#", are taken out of the address before anything else runs, and go on to sign-in, or to the offer on For You for someone signed in.
+
+Verified before the push: server suite 18,470 passed (one test timed out under the parallel load and passed alone, 28 of 28), tsc on shared, server and client, the realtime check, the client build, and the two new browser specs in Chromium and WebKit on the local stack. No migration.

@@ -109,8 +109,15 @@ test('the public pages: one question, the sheet, and the words kept through clos
   await expect(box).toHaveValue(WORDS);
 
   for (const [path, heading, name] of [['/how-it-works', 'It starts with a question.', 'how'], ['/about', 'Why these two people?', 'about'], ['/events', /Five conversations/, 'events']] as const) {
-    if (WIDTH < 768) await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('navigation', { name: 'Main' }).locator(`a[href="${path}"]`).click();
+    if (path === '/how-it-works') {
+      // The front page has only the logo at the top: the other pages are reached from its footer.
+      await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+      await page.getByRole('contentinfo').locator(`a[href="${path}"]`).click();
+    } else {
+      if (WIDTH < 768) await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('navigation', { name: 'Main' }).locator(`a[href="${path}"]`).click();
+    }
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await fits(page, path);
     await shot(page, name);
