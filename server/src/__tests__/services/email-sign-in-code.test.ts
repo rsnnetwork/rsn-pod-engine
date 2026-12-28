@@ -59,7 +59,8 @@ describe('the sign-in email', () => {
 
   it('still carries the link and its button, which work as before', async () => {
     const { html, text } = await sent('042517');
-    expect(html).toContain(`href="${LINK}"`);
+    // The link as it was, and the mark that counts an opened email (28 Dec 2026) after it.
+    expect(html).toContain(`href="${LINK}&amp;em=`);
     expect(html).toContain('This link expires in 60 minutes.');
     expect(text).toContain(LINK);
   });

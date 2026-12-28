@@ -86,7 +86,7 @@ describe('the confirmation email', () => {
 
   it('links Events, where the meeting is listed: "See it in Events"', async () => {
     const mail = await sent(() => sendMeetingConfirmedEmail('delivered+claus@resend.dev', 'Claus', confirmed()));
-    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/sessions"[^>]*>See it in Events<\/a>/);
+    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/sessions\?em=[0-9a-f-]{36}"[^>]*>See it in Events<\/a>/);
     expect(mail.text).toContain('See it in Events: https://app.rsn.network/sessions');
   });
 
@@ -158,7 +158,7 @@ describe('the cancellation email', () => {
     expect(mail.attachments).toHaveLength(1);
     expect(mail.attachments![0]).toMatchObject({ filename: 'meeting.ics', contentType: 'text/calendar; charset=utf-8; method=CANCEL' });
     expect(Buffer.from(mail.attachments![0].content, 'base64').toString('utf8')).toContain('METHOD:CANCEL');
-    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/messages\/c1"[^>]*>Open the conversation<\/a>/);
+    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/messages\/c1\?em=[0-9a-f-]{36}"[^>]*>Open the conversation<\/a>/);
     expect(mail.text).toContain('Open the conversation to pick a new time: https://app.rsn.network/messages/c1');
   });
 });
@@ -192,8 +192,8 @@ describe('the reminder email', () => {
     const mail = await sent(() => sendMeetingReminderEmail('delivered+ana@resend.dev', 'Ana', reminder()));
     expect(mail.html).toContain('<strong>Thursday 5 November, 17:00 (UTC)</strong>');
     expect(mail.html).toContain('Audio call · 45 minutes');
-    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/meet\/c1\?scheduled=1&amp;kind=audio"[^>]*>Join the call<\/a>/);
-    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/sessions"[^>]*>See it in Events<\/a>/);
+    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/meet\/c1\?scheduled=1&amp;kind=audio&amp;em=[0-9a-f-]{36}"[^>]*>Join the call<\/a>/);
+    expect(mail.html).toMatch(/<a href="https:\/\/app\.rsn\.network\/sessions\?em=[0-9a-f-]{36}"[^>]*>See it in Events<\/a>/);
     expect(mail.text).toContain('Join the call: https://app.rsn.network/meet/c1?scheduled=1&kind=audio');
     expect(mail.text).toContain('Thursday 5 November, 17:00 (UTC)');
   });

@@ -24,6 +24,7 @@ import { fanoutProfileChange } from '../../realtime/fanout';
 import { syncPodChats, tellPodChatChange } from '../dm/pod-chat.service';
 import { captureGooglePhoto } from './google-photo-link';
 import { redeemForLink, saveForLink } from '../reason-draft/reason-draft.service';
+import { recordSignIn } from '../stats/stats-records';
 import { assertCanSignIn, signInRefusal } from './account-access';
 import { clientOriginConfig, resolveClientBaseUrl } from './client-origin';
 import { safeReturnPath } from './return-path';
@@ -349,6 +350,12 @@ export async function updateLastActive(userId: string): Promise<void> {
   await query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [userId]);
 }
 
+/** Every way of signing in ends here (a link, a code, an event's code, Google). */
+async function noteSignIn(userId: string): Promise<void> {
+  await updateLastActive(userId);
+  await recordSignIn(userId);
+}
+
 // ─── Magic Link Authentication ──────────────────────────────────────────────
 
 export async function sendMagicLink(
@@ -655,7 +662,7 @@ async function signInByEmail(email: string, linkTokenHash: string): Promise<Auth
   }
 
   // Update last active
-  await updateLastActive(user.id);
+  await noteSignIn(user.id);
 
   if (config.openSignup) await redeemForLink(linkTokenHash, user.id);
 
@@ -905,7 +912,7 @@ export async function signInForEventEntry(
     }
   }
   if (!user.emailVerified) await query('UPDATE users SET email_verified = TRUE WHERE id = $1', [user.id]);
-  await updateLastActive(user.id);
+  await noteSignIn(user.id);
   const kind = await query<{ account_kind: AccountKind }>(`SELECT account_kind FROM users WHERE id = $1`, [user.id]);
   const tokens = await generateTokenPair(user);
   return { ...tokens, accountKind: kind.rows[0]?.account_kind ?? 'member', created };
@@ -1117,7 +1124,7 @@ export async function findOrCreateGoogleUser(
     }
   }
 
-  await updateLastActive(user.id);
+  await noteSignIn(user.id);
   return generateTokenPair(user);
 }
 

@@ -22,6 +22,7 @@ import {
   Sparkles,
   Star,
   TrendingDown,
+  TrendingUp,
   Network,
   Target,
   Download,
@@ -33,6 +34,7 @@ import { useAuthStore } from '@/stores/authStore';
 import api from '@/lib/api';
 import { isAdmin } from '@/lib/utils';
 import { E } from '@/realtime/entities';
+import PlatformStatsPanel from './analytics/PlatformStatsPanel';
 
 interface OverviewData {
   windowDays: number;
@@ -88,12 +90,12 @@ interface MatchingData {
   reasonBreakdown: Array<{ reason: string; count: number }>;
 }
 
-type Tab = 'overview' | 'events' | 'users' | 'connections' | 'matching';
+type Tab = 'platform' | 'overview' | 'events' | 'users' | 'connections' | 'matching';
 
 export default function AdminAnalyticsPage() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>('platform');
 
   if (!user || !isAdmin(user.role)) {
     return (
@@ -155,18 +157,21 @@ export default function AdminAnalyticsPage() {
           <h1 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-rsn-red" /> Analytics
           </h1>
-          <p className="text-sm text-gray-500">Cross-event aggregates, last 30–90 days. Cached for 60s.</p>
+          <p className="text-sm text-gray-500">Members, logins, events and emails.</p>
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-1.5 mb-4 border-b border-gray-200">
-        <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={Sparkles}>Overview</TabButton>
+        <TabButton active={tab === 'platform'} onClick={() => setTab('platform')} icon={TrendingUp}>Platform</TabButton>
+        <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={Sparkles}>Matching quality</TabButton>
         <TabButton active={tab === 'events'} onClick={() => setTab('events')} icon={Calendar}>Events</TabButton>
         <TabButton active={tab === 'users'} onClick={() => setTab('users')} icon={Star}>Users</TabButton>
         <TabButton active={tab === 'connections'} onClick={() => setTab('connections')} icon={Network}>Connections</TabButton>
         <TabButton active={tab === 'matching'} onClick={() => setTab('matching')} icon={Target}>Matching</TabButton>
       </div>
+
+      {tab === 'platform' && <PlatformStatsPanel />}
 
       {/* Overview */}
       {tab === 'overview' && (

@@ -54,6 +54,8 @@ jest.mock('../../services/block/block.service', () => ({
   __esModule: true,
   areBlocked: (...a: unknown[]) => mockAreBlocked(...a),
 }));
+// Its emit loads the whole server the first time, which took this file past its time limit on a busy machine.
+jest.mock('../../services/people/city.service', () => ({ cityVisibilityChanged: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../realtime/fanout', () => ({
   __esModule: true,
   fanoutUserEntity: jest.fn().mockResolvedValue(undefined),

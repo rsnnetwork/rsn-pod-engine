@@ -8744,3 +8744,17 @@ Source: "platform review as of 28th Dec.pdf". Release 1 is part 1 of it; the sta
 5. **Front page.** app.rsn.network's front page has only the logo at the top; Sign in and the other pages are in the footer. rsn.network is a separate Lovable site; words typed on its new front page arrive after the "#", are taken out of the address before anything else runs, and go on to sign-in, or to the offer on For You for someone signed in.
 
 Verified before the push: server suite 18,470 passed (one test timed out under the parallel load and passed alone, 28 of 28), tsc on shared, server and client, the realtime check, the client build, and the two new browser specs in Chromium and WebKit on the local stack. No migration.
+
+## 2026-12-28 - Shradha's platform review of 28 December, release 1 live, and release 2: the first stats
+
+Release 1 is live (main 7998bcae) and rsn.network's new front page is published. Smoked on production in Chrome and WebKit: the front page at five widths, Everyone by city, Users and People, Register (one place on a double press, Going live on another open page), and the words from rsn.network into the app's sign-in.
+
+Release 2, Admin > Analytics > Platform, for 7 days, 30 days or all time:
+
+1. **New users**, beside the same length of time before. Event guests are left out.
+2. **Logins.** Migration 178 adds sign_ins, one row per sign-in (refresh_tokens gets a new row every time a page renews its session, so it cannot say). Counts from the day it runs.
+3. **Active users**: people who sent a message, joined a pod, registered for an event or had a 1:1 meeting both joined.
+4. **Registered and attended per event**, the host left out. Attended means they came into the live event (joined_at).
+5. **Email clicks.** Every email names its kind; links to the app carry a mark (?em=), which the client takes out of the address and reports once (POST /api/email-clicks). email_sends keeps no address and no subject. Counts from the day it runs. A mail scanner that runs a page's scripts would count as a click.
+
+Verified before the push: server suite 18,473 passed with six failures, each fixed and rerun (five expected links without the mark or a route list without the new route; one test compiled the whole server and timed out), the SQL tests on the scratch database, the client build, tsc, the realtime check, and the browser spec in Chromium and WebKit.

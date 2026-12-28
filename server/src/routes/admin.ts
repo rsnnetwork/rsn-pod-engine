@@ -12,7 +12,8 @@ import { requireRole } from '../middleware/rbac';
 import { accountChangeRefusal, guardAccountChange, readTargetRoles } from '../middleware/role-guard';
 import { requireReauthForAdminRoleChange } from '../middleware/reauth';
 import { query } from '../db';
-import { ApiResponse, ErrorCodes, PROFILE_BADGES, UserRole } from '@rsn/shared';
+import { ApiResponse, ErrorCodes, PROFILE_BADGES, STATS_PERIODS, UserRole, type PlatformStats } from '@rsn/shared';
+import { readPlatformStats } from '../services/stats/platform-stats.service';
 import { PROFILE_BADGE_BULK_MAX, setProfileBadge } from '../services/user/profile-badge.service';
 import { ConflictError, NotFoundError } from '../middleware/errors';
 import * as joinRequestService from '../services/join-request/join-request.service';
@@ -1024,6 +1025,26 @@ router.get(
     try {
       const data = await getAnalytics('matching', computeMatching);
       res.json({ success: true, data } as ApiResponse);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ─── /analytics/platform ──────────────────────────────────────────────────
+//
+// Shradha's review of 28 Dec 2026, part 2. Not cached: the page reads again when someone registers or signs in.
+
+router.get(
+  '/analytics/platform',
+  authenticate,
+  requireRole(UserRole.ADMIN),
+  validate(z.object({ period: z.enum(STATS_PERIODS).default('30') }), 'query'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const period = z.enum(STATS_PERIODS).catch('30').parse(req.query.period);
+      const response: ApiResponse<PlatformStats> = { success: true, data: await readPlatformStats(period) };
+      res.json(response);
     } catch (err) {
       next(err);
     }

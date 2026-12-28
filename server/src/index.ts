@@ -98,6 +98,7 @@ import callLinkRoutes, { sessionCallLinkRoutes } from './routes/call-links';
 import publicProfileRoutes, { publicLinkRoutes } from './routes/public-profiles';
 import calendarSyncRoutes from './routes/calendar-sync';
 import publicConfigRoutes from './routes/public-config';
+import emailClickRoutes from './routes/email-clicks';
 import publicEventRoutes from './routes/public-events';
 import reasonDraftRoutes from './routes/reason-drafts';
 import staffPeopleRoutes from './routes/staff-people';
@@ -394,6 +395,7 @@ app.use('/api/call-links', callLinkRoutes); // The RSN Call link itself: open, v
 app.use('/api/public/profiles', publicProfileRoutes); // A member's public profile link, read signed out (Shirley pilot S6)
 app.use('/api/public/events', publicEventRoutes); // The public Events page (open sign-up, 21 Dec 2026)
 app.use('/api/reason-drafts', reasonDraftRoutes); // The answer typed before signing in (21 Dec 2026)
+app.use('/api/email-clicks', emailClickRoutes); // A link in one of our emails was opened (28 Dec 2026)
 app.use('/api/public/config', publicConfigRoutes); // What the server has switched on, for the client (Shirley pilot S8)
 // Calendar free/busy (Shirley pilot S8): every route answers 404 until CALENDAR_SYNC is on with its key and a provider.
 app.use('/api/calendar', calendarSyncRoutes);

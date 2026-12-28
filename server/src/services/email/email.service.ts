@@ -11,7 +11,8 @@ import { query } from '../../db';
 import { isReservedTestAddress, maskAddress } from '../identity/reserved-address';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { SIGN_IN_CODE_TTL_MINUTES } from '../identity/sign-in-code';
-import { ErrorCodes, formatEventTime } from '@rsn/shared';
+import { ErrorCodes, formatEventTime, type EmailKind } from '@rsn/shared';
+import { markLinks, recordEmailSent } from '../stats/stats-records';
 import { AppError } from '../../middleware/errors';
 import type { PersonSuggestionEmailData } from '../notification-email/person-suggestion.rules';
 
@@ -177,6 +178,8 @@ export function __setSendPaceForTests(pace: SendPace | null): void {
 }
 
 async function sendEmail(opts: {
+  /** What it is about, for the stats of emails sent and opened (services/stats). */
+  kind: EmailKind;
   to: string;
   subject: string;
   html: string;
@@ -203,12 +206,13 @@ async function sendEmail(opts: {
   const fromRaw = config.emailFrom; // e.g. noreply@rsn.network
   const from = fromRaw.includes('<') ? fromRaw : `${senderName} <${fromRaw}>`;
 
+  const marked = markLinks(opts.html);
   const client = getResendClient();
   const emailPayload: any = {
     from,
     to: [opts.to],
     subject: opts.subject,
-    html: opts.html,
+    html: marked.html,
     text: opts.text,
     replyTo: opts.replyTo || fromRaw.replace(/.*<|>.*/g, ''),
     headers: {
@@ -235,6 +239,7 @@ async function sendEmail(opts: {
       noteProviderCount(headers);
       if (attempt > 0) logger.warn({ to: opts.to, attempt }, `Email sent after ${attempt} retries: ${opts.subject}`);
       else logger.info({ to: opts.to }, `Email sent: ${opts.subject}`);
+      void recordEmailSent(marked.id, opts.kind);
       return { sent: true };
     }
 
@@ -330,7 +335,7 @@ export async function sendMagicLinkEmail(
       ? `\n\nOr type this code on the sign-in page: ${code}\nThe code works for ${SIGN_IN_CODE_TTL_MINUTES} minutes.`
       : '';
     const text = `Sign in to REASON\n\nNo password needed. Click the link below to sign in to your account. This link expires in ${config.magicLinkExpiryMinutes} minutes.\n\n${magicLinkUrl}${codeText}\n\nIf you didn't request this email, you can safely ignore it.`;
-    const result = await sendEmail({ to, subject, html, text });
+    const result = await sendEmail({ kind: 'sign-in', to, subject, html, text });
     if (!result.sent) {
       throw new Error('Email send failed');
     }
@@ -413,7 +418,7 @@ export async function sendSessionRecapEmail(
 
   if (config.resendApiKey) {
     const text = `Hey ${displayName},\n\nThanks for joining ${data.sessionTitle}! Here's your event recap:\n\nMutual Matches: ${data.peopleMet}\nWant to Meet Again: ${data.mutualConnections}\nAvg Rating: ${data.avgRating.toFixed(1)}\n\nView Full Recap: ${data.recapUrl}\n\nREASON — Meet people you have a reason to know.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'event', to, subject, html, text });
     return;
   }
 
@@ -464,7 +469,7 @@ export async function sendDmNotificationEmail(
 
   if (config.resendApiKey) {
     const text = `Hey ${recipientDisplayName},\n\n${data.senderName} sent you a message on REASON:\n\n"${data.snippet}"\n\nView the conversation: ${data.threadUrl}\n\nREASON — Meet people you have a reason to know.`;
-    return sendEmail({ to, subject, html, text });
+    return sendEmail({ kind: 'messages', to, subject, html, text });
   }
 
   logger.warn({ to, senderName: data.senderName }, 'No email provider — DM notification email skipped');
@@ -570,7 +575,7 @@ export async function sendHostRecapEmail(
       ? `Matches Created / Successful: ${data.matchesCreated} / ${data.totalMatches}`
       : `Matches: ${data.totalMatches}`;
     const text = `Hey ${displayName},\n\nHere's the full recap for ${data.sessionTitle}:\n\nParticipants: ${data.totalParticipants}\nRounds: ${data.totalRounds}\n${matchesLine}\nAvg Rating: ${data.avgEventRating > 0 ? data.avgEventRating.toFixed(1) : 'N/A'}\nMutual Connections: ${data.mutualConnectionsCount}\n\nView Full Recap: ${data.recapUrl}\n\nREASON — Meet people you have a reason to know.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'event', to, subject, html, text });
     return;
   }
 
@@ -760,7 +765,7 @@ export async function sendInviteEmail(
       attachments.push({ filename: 'event.ics', content: icsContent });
     }
 
-    return sendEmail({ to, subject, html, text, attachments: attachments.length > 0 ? attachments : undefined });
+    return sendEmail({ kind: 'invite', to, subject, html, text, attachments: attachments.length > 0 ? attachments : undefined });
   }
 
   logger.warn({ to, type: data.type }, 'No email provider — invite email skipped');
@@ -861,7 +866,7 @@ export async function sendSessionRegistrationConfirmationEmail(
       attachments.push({ filename: 'event.ics', content: icsContent });
     }
 
-    await sendEmail({ to, subject, html, text, attachments: attachments.length > 0 ? attachments : undefined });
+    await sendEmail({ kind: 'event', to, subject, html, text, attachments: attachments.length > 0 ? attachments : undefined });
     return;
   }
 
@@ -909,7 +914,7 @@ export async function sendJoinRequestConfirmationEmail(
 
   if (config.resendApiKey) {
     const text = `Hi ${fullName},\n\nThank you for requesting to join REASON. We've received your application and our team will review it shortly.\n\nREASON is an invite-only community for professionals of every kind, from founders to employees, investors and advisors, who value honesty over hype. We review every application carefully to maintain the quality of our community.\n\nYou'll hear from us within 1-3 business days.\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'application', to, subject, html, text });
     return;
   }
 
@@ -966,7 +971,7 @@ export async function sendJoinRequestWelcomeEmail(
 
   if (config.resendApiKey) {
     const text = `Hi ${fullName},\n\nGreat news — your request to join REASON has been approved!\n\nYou're now part of a community of professionals of every kind, from founders to employees, investors and advisors, who connect with honesty and purpose. No pitching. No selling. Just real conversations.\n\nSign In to REASON: ${loginUrl}\n\nYour first step: sign up for an event and meet five people in focused 8-minute conversations.\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'application', to, subject, html, text });
     return;
   }
 
@@ -1014,7 +1019,7 @@ export async function sendJoinRequestDeclineEmail(
 
   if (config.resendApiKey) {
     const text = `Hi ${fullName},\n\nThank you for your interest in REASON. After reviewing your application, we're unable to offer access at this time.\n\nREASON is a curated community, and we carefully consider each application. This decision is based on our current community composition and needs.\n\nIf your circumstances change or you receive an invite from a current member, you're welcome to reapply.\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'application', to, subject, html, text });
     return;
   }
 
@@ -1077,7 +1082,7 @@ export async function sendJoinRequestReminderEmail(
 
   if (config.resendApiKey) {
     const text = `Hi ${fullName},\n\n${mainMessage}\n\nComplete Your Signup: ${loginUrl}\n\nOnce you're in, join an event and meet five people in focused 8-minute conversations. No pitching. No selling. Just real talk.\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'application', to, subject, html, text });
     return;
   }
 
@@ -1117,7 +1122,7 @@ export async function sendGenericEmail(
 
   if (config.resendApiKey) {
     const text = `Hi ${recipientName},\n\n${data.body}\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'application', to, subject, html, text });
     return;
   }
 
@@ -1227,7 +1232,7 @@ export async function sendJoinRequestAdminReviewEmail(
       `Approve: ${data.approveUrl}\nDecline: ${data.rejectUrl}\n\n` +
       `Each link opens a confirmation page so nothing happens until you click again. Links expire in ${data.expiresInHours} hours.\n\n` +
       `Prefer the dashboard: ${data.dashboardUrl}\n\nREASON — Fast, focused, and human.`;
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'staff', to, subject, html, text });
     return;
   }
 
@@ -1296,7 +1301,7 @@ export async function sendPokeReceivedEmail(
 
   if (config.resendApiKey) {
     const text = `Hey ${recipientDisplayName},\n\n${data.senderName} wants to meet you on REASON.${data.note ? `\n\n"${data.note}"` : ''}${data.reasonLine ? `\n\nWhy REASON suggested this\n${data.reasonLine}` : ''}\n\nView it: ${data.messagesUrl}\n\nREASON — Meet people you have a reason to know.`;
-    return sendEmail({ to, subject, html, text });
+    return sendEmail({ kind: 'meeting', to, subject, html, text });
   }
 
   logger.warn({ to, senderName: data.senderName }, 'No email provider — poke received email skipped');
@@ -1341,7 +1346,7 @@ export async function sendPokeAcceptedEmail(
 
   if (config.resendApiKey) {
     const text = `Hey ${recipientDisplayName},\n\n${data.accepterName} accepted your meeting request on REASON. You're connected — start the conversation.\n\nOpen conversation: ${data.messagesUrl}\n\nREASON — Meet people you have a reason to know.`;
-    return sendEmail({ to, subject, html, text });
+    return sendEmail({ kind: 'meeting', to, subject, html, text });
   }
 
   logger.warn({ to, accepterName: data.accepterName }, 'No email provider — poke accepted email skipped');
@@ -1502,7 +1507,7 @@ export function buildNotificationRoundupEmail(data: NotificationRoundupEmailData
 
 export async function sendNotificationRoundupEmail(to: string, data: NotificationRoundupEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildNotificationRoundupEmail(data);
-  return sendEmail({ to, subject, html, text });
+  return sendEmail({ kind: 'digest', to, subject, html, text });
 }
 
 /** The next morning's email: what came after the member's daily maximum, still unread. */
@@ -1521,7 +1526,7 @@ export function buildDailyDigestEmail(data: DailyDigestEmailData): { subject: st
 
 export async function sendDailyDigestEmail(to: string, data: DailyDigestEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildDailyDigestEmail(data);
-  return sendEmail({ to, subject, html, text });
+  return sendEmail({ kind: 'digest', to, subject, html, text });
 }
 
 function weeklyAccountHtml(d: WeeklyDigestEmailData): string {
@@ -1599,7 +1604,7 @@ export function buildWeeklyDigestEmail(data: WeeklyDigestEmailData): { subject: 
 /** With List-Unsubscribe (and the one-click POST of RFC 8058), so a mail app can offer its own Unsubscribe. */
 export async function sendWeeklyDigestEmail(to: string, data: WeeklyDigestEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildWeeklyDigestEmail(data);
-  return sendEmail({
+  return sendEmail({ kind: 'digest',
     to, subject, html, text,
     headers: { 'List-Unsubscribe': `<${data.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   });
@@ -1648,7 +1653,7 @@ export function buildPersonSuggestionEmail(d: PersonSuggestionEmailData): { subj
 
 export async function sendPersonSuggestionEmail(to: string, data: PersonSuggestionEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildPersonSuggestionEmail(data);
-  return sendEmail({
+  return sendEmail({ kind: 'suggestion',
     to, subject, html, text,
     headers: { 'List-Unsubscribe': `<${data.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   });
@@ -1691,7 +1696,7 @@ export async function sendLlmBalanceAlertEmail(opts: { to: string; where: string
 <p>Until the balance is topped up, the onboarding chat falls back to the plain form, the LinkedIn gap fill and the extras pass return nothing, and every LLM-backed test fails.</p>
 <p>Top up at <a href="https://console.anthropic.com/settings/billing">console.anthropic.com</a> under Plans &amp; Billing (50 dollars covers a busy week; switch on auto reload so this does not repeat).</p>
 <p style="color:#666">This alert is sent at most once an hour while the failures continue.</p>`;
-  return sendEmail({ to: opts.to, subject, html, text });
+  return sendEmail({ kind: 'staff', to: opts.to, subject, html, text });
 }
 
 // ─── Meeting-confirmed email (W6, 7 Sep 2026) ───────────────────────────────
@@ -1771,7 +1776,7 @@ export async function sendMeetingConfirmedEmail(
   const text = `Hey ${recipientDisplayName},\n\nYour meeting with ${data.partnerName} ${firstLine}\n\n${when}\nDuration: ${data.durationMin} minutes\n\n${MEETING_INVITE_LINE}\n\n${eventsLine}Open the conversation: ${data.threadUrl}\n\nREASON — Meet people you have a reason to know.`;
 
   // sendEmail says whether the provider took it: no provider, a refusal or a spent daily quota is { sent: false }.
-  return sendEmail({ to, subject, html, text, attachments: [{ filename: 'meeting.ics', content: data.icsContent, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] });
+  return sendEmail({ kind: 'meeting', to, subject, html, text, attachments: [{ filename: 'meeting.ics', content: data.icsContent, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] });
 }
 
 // ─── Meeting-cancelled email (26 Oct 2026) ──────────────────────────────────
@@ -1830,7 +1835,7 @@ export async function sendMeetingCancelledEmail(
   const text = `Hey ${recipientDisplayName},\n\n${whoText}\n\n${when}\n${data.kind === 'audio' ? 'Audio call' : 'Video call'} · ${data.durationMin} minutes\n\nOpen the conversation to pick a new time: ${data.threadUrl}\n\n(The attached .ics file removes the meeting from your calendar.)\n\nREASON — Meet people you have a reason to know.`;
 
   if (config.resendApiKey) {
-    await sendEmail({ to, subject, html, text, attachments: [{ filename: 'meeting.ics', content: data.icsContent, contentType: 'text/calendar; charset=utf-8; method=CANCEL' }] });
+    await sendEmail({ kind: 'meeting', to, subject, html, text, attachments: [{ filename: 'meeting.ics', content: data.icsContent, contentType: 'text/calendar; charset=utf-8; method=CANCEL' }] });
     return;
   }
   logger.warn({ to, partnerName: data.partnerName }, 'No email provider — meeting-cancelled email skipped');
@@ -1884,7 +1889,7 @@ export async function sendMeetingReminderEmail(
   const text = `Hey ${recipientDisplayName},\n\n${subject}.\n\n${when}\n${callLine}\n\nJoin the call: ${data.joinUrl}\nSee it in Events: ${data.eventsUrl}\n\nREASON — Meet people you have a reason to know.`;
 
   if (config.resendApiKey) {
-    await sendEmail({ to, subject, html, text });
+    await sendEmail({ kind: 'meeting', to, subject, html, text });
     return;
   }
   logger.warn({ to, partnerName: data.partnerName }, 'No email provider — meeting-reminder email skipped');
@@ -1931,7 +1936,7 @@ export async function sendEventCancelledEmail(to: string, data: EventCancelledEm
       </div>
     </body></html>`;
   const text = `${line}\n\n${data.reason ? `${data.reason}\n\n` : ''}See the event: ${data.link}\n\nREASON — Meet people you have a reason to know.`;
-  return sendEmail({ to, subject, html, text });
+  return sendEmail({ kind: 'event', to, subject, html, text });
 }
 
 // ─── Event reminder and time-change emails (Part 2 foundation, Task 10) ─────
@@ -1973,7 +1978,7 @@ export async function sendEventReminderEmail(to: string, data: EventReminderEmai
 Open the event: ${data.link}
 
 REASON — Meet people you have a reason to know.`;
-  return sendEmail({ to, subject, html, text });
+  return sendEmail({ kind: 'event', to, subject, html, text });
 }
 
 export interface EventRescheduledEmailData {
@@ -2015,7 +2020,7 @@ It was ${data.previousWhen}.
 Open the event: ${data.link}
 
 REASON — Meet people you have a reason to know.`;
-  return sendEmail({ to, subject, html, text });
+  return sendEmail({ kind: 'event', to, subject, html, text });
 }
 
 // ─── A place from the waiting list (10 Nov 2026 spec, Part 3 Task 3) ─────────
@@ -2073,7 +2078,7 @@ export function buildWaitlistPromotedEmail(data: WaitlistPromotedEmailData): { s
 export async function sendWaitlistPromotedEmail(to: string, data: WaitlistPromotedEmailData): Promise<SendEmailResult> {
   const { subject, html, text } = buildWaitlistPromotedEmail(data);
   const attachments = data.calendarEvent ? [{ filename: 'event.ics', content: eventIcs(data.calendarEvent) }] : undefined;
-  return sendEmail({ to, subject, html, text, attachments });
+  return sendEmail({ kind: 'event', to, subject, html, text, attachments });
 }
 
 // ─── The RSN Call link's entry code (Part 2 foundation, Task 6, 11 Nov 2026) ────
@@ -2116,7 +2121,7 @@ export async function sendCallEntryCodeEmail(to: string, data: CallEntryCodeEmai
       </div>
     </body></html>`;
   const text = `${line}\n\nOpen the event: ${data.link}\n\nIf you didn't ask for this code, you can safely ignore this email.`;
-  const result = await sendEmail({ to, subject, html, text });
+  const result = await sendEmail({ kind: 'sign-in', to, subject, html, text });
   if (!result.sent) {
     throw new AppError(503, ErrorCodes.SERVICE_UNAVAILABLE, "We couldn't send the code just now. Please try again in a moment.");
   }
@@ -2185,7 +2190,7 @@ export async function sendReauthCodeEmail(to: string, data: ReauthCodeEmailData)
           </p>${confirmationCodeHtml(data.code)}
           <p style="color:#64748b;font-size:13px;line-height:1.5;margin:24px 0 0 0;">${warning}</p>`);
   const text = `Type this code in REASON to confirm it's you before you ${data.purposeText}: ${data.code}. It works for ${SIGN_IN_CODE_TTL_MINUTES} minutes. ${warning}`;
-  const result = await sendEmail({ to, subject, html, text });
+  const result = await sendEmail({ kind: 'sign-in', to, subject, html, text });
   if (!result.sent) throw new AppError(503, ErrorCodes.SERVICE_UNAVAILABLE, CODE_NOT_SENT);
 }
 
@@ -2202,7 +2207,7 @@ export async function sendEmailChangeCodeEmail(to: string, data: EmailChangeCode
           </p>${confirmationCodeHtml(data.code)}
           <p style="color:#64748b;font-size:13px;line-height:1.5;margin:24px 0 0 0;">${after}</p>`);
   const text = `Type this code in REASON to make this your sign-in email: ${data.code}. It works for ${SIGN_IN_CODE_TTL_MINUTES} minutes. ${after}`;
-  const result = await sendEmail({ to, subject, html, text });
+  const result = await sendEmail({ kind: 'sign-in', to, subject, html, text });
   if (!result.sent) throw new AppError(503, ErrorCodes.SERVICE_UNAVAILABLE, CODE_NOT_SENT);
 }
 
@@ -2216,5 +2221,5 @@ export async function sendEmailChangedNoticeEmail(oldAddress: string, data: Emai
   const line = `Your REASON sign-in email was changed to ${data.maskedNew}. If this wasn't you, contact REASON support straight away.`;
   const html = accountEmailPage(`
           <p style="color:#1a1a2e;font-size:16px;line-height:1.6;margin:0;">Your REASON sign-in email was changed to ${escapeHtml(data.maskedNew)}. If this wasn't you, contact REASON support straight away.</p>`);
-  return sendEmail({ to: oldAddress, subject, html, text: line });
+  return sendEmail({ kind: 'sign-in', to: oldAddress, subject, html, text: line });
 }

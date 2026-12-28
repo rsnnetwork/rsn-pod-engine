@@ -425,8 +425,9 @@ describe('what people typed reads as they typed it', () => {
     const link = `${APP}/auth/verify?token=abc&inviteCode=XYZ`;
     const sent = await render('sendMagicLinkEmail', ['delivered+ana@resend.dev', link]);
     const hrefs = tagsOf(sent.html).filter((t) => t.name === 'a').map((t) => t.attributes.find(([n]) => n === 'href')?.[1]);
-    expect(hrefs).toContain(link);
-    expect(sent.html).toContain(`href="${APP}/auth/verify?token=abc&amp;inviteCode=XYZ"`);
+    // The address as it was, then the mark that counts an opened email (28 Dec 2026).
+    expect(hrefs.map((h) => h?.replace(/[?&]em=[0-9a-f-]{36}$/, ''))).toContain(link);
+    expect(sent.html).toContain(`href="${APP}/auth/verify?token=abc&amp;inviteCode=XYZ&amp;em=`);
     expect(sent.text).toContain(link);
   });
 });

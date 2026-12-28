@@ -114,6 +114,7 @@ import eventWaitlistRoutes from '../../routes/event-waitlist';
 import callLinkRoutes, { sessionCallLinkRoutes } from '../../routes/call-links';
 import publicProfileRoutes, { publicLinkRoutes } from '../../routes/public-profiles';
 import publicConfigRoutes from '../../routes/public-config';
+import emailClickRoutes from '../../routes/email-clicks';
 import publicEventRoutes from '../../routes/public-events';
 import reasonDraftRoutes from '../../routes/reason-drafts';
 import calendarSyncRoutes from '../../routes/calendar-sync';
@@ -150,6 +151,7 @@ const MOUNTS: Array<[string, express.Router]> = [
   ['/api/public/profiles', publicProfileRoutes],
   ['/api/public/events', publicEventRoutes],
   ['/api/reason-drafts', reasonDraftRoutes],
+  ['/api/email-clicks', emailClickRoutes],
   ['/api/public/config', publicConfigRoutes],
   ['/api/calendar', calendarSyncRoutes],
   ['/api/sessions', scheduleRoutes],

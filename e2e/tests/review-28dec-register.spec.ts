@@ -18,7 +18,7 @@ async function open(u: TestUser, path: string, width: number): Promise<Page> {
     localStorage.setItem('rsn:home-screen', JSON.stringify({ done: true }));
   }, { a: u.accessToken, r: u.refreshToken });
   const page = await ctx.newPage();
-  await page.goto(`${APP}${path}`);
+  await page.goto(`${APP}${path}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   return page;
 }
 const fits = async (page: Page, what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${what}: no sideways scroll`).toBeLessThanOrEqual(0);
@@ -55,23 +55,25 @@ test.afterAll(async () => {
   await browser?.close();
 });
 
-test('the monthly events card fits every screen, on Events and For You', async () => {
-  for (const width of WIDTHS) for (const path of ['/sessions', '/']) {
-    const page = await open(me, path, width);
-    await expect(card(page)).toBeVisible({ timeout: 40_000 });
-    const rows = card(page).getByTestId('event-highlight');
-    expect(await rows.count()).toBeGreaterThan(0);
-    for (const row of await rows.all()) {
-      await inside(page, row.getByRole('button', { name: /^Register for/ }), `Register at ${width}`);
-      await inside(page, row.getByRole('link', { name: /^View/ }), `View at ${width}`);
-    }
-    await fits(page, `${path} at ${width}`);
-    await card(page).scrollIntoViewIfNeeded();
-    await shot(page, `register-${path === '/' ? 'foryou' : 'events'}-${width}`);
-    await page.context().close();
-  }
-  expect(await places(me), 'looking registers nobody').toEqual([]);
-});
+for (const width of WIDTHS) {
+  test(`the monthly events card fits a ${width}px screen, on Events and For You`, async () => {
+    await Promise.all(['/sessions', '/'].map(async (path) => {
+      const page = await open(me, path, width);
+      await expect(card(page)).toBeVisible({ timeout: 40_000 });
+      const rows = card(page).getByTestId('event-highlight');
+      expect(await rows.count()).toBeGreaterThan(0);
+      for (const row of await rows.all()) {
+        await inside(page, row.getByRole('button', { name: /^Register for/ }), `Register at ${width}`);
+        await inside(page, row.getByRole('link', { name: /^View/ }), `View at ${width}`);
+      }
+      await fits(page, `${path} at ${width}`);
+      await card(page).scrollIntoViewIfNeeded();
+      await shot(page, `register-${path === '/' ? 'foryou' : 'events'}-${width}`);
+      await page.context().close();
+    }));
+    expect(await places(me), 'looking registers nobody').toEqual([]);
+  });
+}
 
 test('View opens the event and takes no place', async () => {
   const page = await open(me, '/sessions', 390);

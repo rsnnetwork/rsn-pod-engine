@@ -470,6 +470,11 @@ export const MEETING_DAYS_AHEAD = _MEETING_DAYS_AHEAD;
 export const openMinutesLeft = _openMinutesLeft;
 // The staff People workspace (21 Dec 2026): VALUES the client uses, so each gets its own named export.
 export * from './types/staff-people';
+// Platform stats (28 Dec 2026): the periods and the email kinds are VALUES, so each has its own named export.
+export * from './types/platform-stats';
+import { EMAIL_KINDS as _EMAIL_KINDS, STATS_PERIODS as _STATS_PERIODS } from './types/platform-stats';
+export const EMAIL_KINDS = _EMAIL_KINDS;
+export const STATS_PERIODS = _STATS_PERIODS;
 export * from './staff/person-fields';
 import {
   PERSON_FIELDS as _PERSON_FIELDS, PERSON_FACT_FIELDS as _PERSON_FACT_FIELDS, PERSON_INTENTION_FIELDS as _PERSON_INTENTION_FIELDS,
