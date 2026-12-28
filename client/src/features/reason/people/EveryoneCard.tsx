@@ -1,5 +1,5 @@
 // client/src/features/reason/people/EveryoneCard.tsx
-// One person on Everyone: photo, name, role and company, and one button for where the two of you stand
+// One person on Everyone: photo, name, role and company, where they are, and one button for where the two of you stand
 // ("I want to meet", "Request sent", "Respond", "Message"). It sizes itself to the room it is given (a container
 // query), a single list on a phone and half a row from 1024px.
 import { useId } from 'react';
@@ -22,6 +22,7 @@ export default function EveryoneCard({ person, onMeet }: Props) {
   const navigate = useNavigate();
   const name = personName(person.displayName);
   const roleLine = [visibleText(person.jobTitle) ?? visibleText(person.professionalRole[0]), visibleText(person.company)].filter(Boolean).join(' · ');
+  const place = visibleText(person.location);
   const profileUrl = `/people/${encodeURIComponent(person.id)}?from=People`;
   const action = primaryActionFor(person.relationship);
   const inert = action === 'requested' || action === 'declined';
@@ -50,6 +51,7 @@ export default function EveryoneCard({ person, onMeet }: Props) {
           </h3>
           {person.alreadyMet && <p className="mt-0.5 text-[12px] font-bold text-[#555d69]">You marked as met</p>}
           {roleLine && <p className="mt-0.5 text-[12px] text-[#677080] [overflow-wrap:anywhere] min-[721px]:text-[13px]">{roleLine}</p>}
+          {place && <p data-testid="person-place" className="mt-0.5 text-[12px] text-[#677080] [overflow-wrap:anywhere] min-[721px]:text-[13px]">{place}</p>}
         </div>
         <Link
           to={profileUrl}

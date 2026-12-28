@@ -5,6 +5,7 @@
 // said nothing and one that worked left the row where it was.
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { AccountStatusChange } from '@rsn/shared';
 import api from '@/lib/api';
 import { useToastStore } from '@/stores/toastStore';
 import { actionCopy, failureText, RESULT_STATUS, type StatusAction } from './user-status';
@@ -18,6 +19,8 @@ export interface AdminUserRowData {
   status: string;
   /** The badge an admin gave them (21 Nov 2026, display only), or null. Optional: an older server does not send it. */
   profileBadge?: string | null;
+  /** Who put the account in this status, when it is on record. Optional: an older server does not send it. */
+  statusChange?: AccountStatusChange | null;
 }
 
 export const nameOf = (u: Pick<AdminUserRowData, 'displayName' | 'email'>) => u.displayName?.trim() || u.email;

@@ -10,7 +10,7 @@ import Avatar from '@/components/ui/Avatar';
 import ProfileBadge, { profileBadgeLabel } from '@/components/ui/ProfileBadge';
 import { cn } from '@/lib/utils';
 import {
-  ACTION_LABEL, ROLE_LABEL, STATUS_LABEL, actionsFor, roleChoices, roleIsEditable,
+  ACTION_LABEL, ROLE_LABEL, STATUS_LABEL, actionsFor, roleChoices, roleIsEditable, statusChangeLine,
   type AccountStatus, type StatusAction,
 } from './user-status';
 import type { AdminUserRowData } from './useStatusAction';
@@ -59,6 +59,7 @@ export default function AdminUserRow({
   const roleLabel = ROLE_LABEL[u.role] ?? u.role;
   const choices = roleChoices(isSuperAdmin);
   const status = (u.status in STATUS_LABEL ? u.status : 'active') as AccountStatus;
+  const changed = statusChangeLine(status, u.statusChange);
   return (
     <Card className={cn('!p-4', selected && 'ring-2 ring-rsn-red/30')} data-testid={`admin-user-${u.id}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -82,6 +83,7 @@ export default function AdminUserRow({
                 <ProfileBadge badge={u.profileBadge} className="ml-1.5" />
               </p>
               <p className="text-xs text-gray-500">{u.email}</p>
+              {changed && <p data-testid={`admin-user-changed-${u.id}`} className="text-xs text-gray-600">{changed}</p>}
             </div>
           </Link>
         </div>

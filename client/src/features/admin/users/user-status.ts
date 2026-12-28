@@ -3,6 +3,8 @@
 // accounts twice each: the Active tab sent no status, so it listed every account, and a removed row stayed where it
 // was. Each tab now asks for its own status and says how many it holds, and each action says what it does before and
 // after.
+import type { AccountStatusChange } from '@rsn/shared';
+
 export type AccountStatus = 'active' | 'suspended' | 'deactivated' | 'banned';
 export type StatusAction = 'suspend' | 'ban' | 'remove' | 'activate' | 'delete';
 
@@ -18,6 +20,14 @@ export const STATUS_TABS: StatusTab[] = [
 export const STATUS_LABEL: Record<AccountStatus, string> = {
   active: 'Active', suspended: 'Suspended', deactivated: 'Removed', banned: 'Banned',
 };
+
+/** "Closed by the member on 22 Dec 2026", "Removed by Stefan on 13 Nov 2026"; null for an active account or nothing on record. */
+export function statusChangeLine(status: AccountStatus, change: AccountStatusChange | null | undefined): string | null {
+  if (status === 'active' || !change) return null;
+  const day = new Date(change.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (change.bySelf) return `Closed by the member on ${day}`;
+  return `${STATUS_LABEL[status]} by ${change.byName?.trim() || 'an admin'} on ${day}`;
+}
 
 /** What each tab's rows may have done to them. Delete for good is a super admin's only. */
 export function actionsFor(status: AccountStatus, isSuperAdmin: boolean): StatusAction[] {

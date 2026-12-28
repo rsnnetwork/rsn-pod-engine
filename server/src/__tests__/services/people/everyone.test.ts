@@ -109,6 +109,8 @@ describe('listEveryone: search', () => {
     for (const col of ['u.display_name', 'u.company', 'u.job_title', "array_to_string(u.professional_role, ' ')"]) {
       expect(sql).toContain(`${col} ILIKE $2::text`);
     }
+    // And the place on their card, commas aside (28 Dec 2026); review-28dec.sql.test.ts runs it.
+    expect(sql).toContain("replace(u.location, ',', '') ILIKE replace($2::text, ',', '')");
     expect(paramsOf()[1]).toBe('%Acme%');
   });
 

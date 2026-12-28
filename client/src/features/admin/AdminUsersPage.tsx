@@ -4,7 +4,7 @@
 // says how it went in a toast, and the row leaves its tab on the refetch (admin:users reaches every admin's open
 // list). All hooks run before the admin check, so a role change while the page is open cannot break the page.
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Search, Shield } from 'lucide-react';
 import { touchesAdminRole, type PaginationMeta } from '@rsn/shared';
@@ -26,6 +26,7 @@ import { ROLE_LABEL, STATUS_TABS, actionCopy, failureText, type AccountStatus } 
 import { nameOf, useStatusAction, type AdminUserRowData } from './users/useStatusAction';
 import { useProfileBadge } from './users/useProfileBadge';
 import ReauthDialog from '@/features/settings/ReauthDialog';
+import { useStaffProfilesSwitch } from '@/features/staff-people/useStaffProfilesSwitch';
 import { useReauth } from '@/features/settings/useReauth';
 import { isReauthCancelled, withProof } from '@/features/settings/reauth';
 
@@ -37,6 +38,7 @@ export default function AdminUsersPage() {
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const admin = isAdmin(user?.role);
+  const staffPeople = useStaffProfilesSwitch();
   const isSuperAdmin = user?.role === 'super_admin';
 
   const [page, setPage] = useState(1);
@@ -106,7 +108,11 @@ export default function AdminUsersPage() {
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-[#1a1a2e]">User Management</h1>
+          <h1 className="text-2xl font-bold text-[#1a1a2e]">Users</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Accounts: roles, and removing or restoring someone.
+            {staffPeople && <> To edit a profile, open <Link to="/admin/people" className="-my-3 inline-block py-3 font-medium text-rsn-red hover:underline">People</Link>.</>}
+          </p>
           <p className="mt-1 text-sm text-gray-500" data-testid="admin-users-heading-count">
             {shown} {tabInfo.label.toLowerCase()} {shown === 1 ? 'account' : 'accounts'}
           </p>

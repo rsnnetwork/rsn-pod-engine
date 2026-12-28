@@ -17,6 +17,7 @@ import { cardMoveToast, type CardMove } from '../human/card-moves';
 import { statusOf } from '../human/profile-text';
 import FromTheTeam from '@/features/staff-people/member/FromTheTeam';
 import HighlightedEvents from '@/features/sessions/HighlightedEvents';
+import useHandedReason from '@/features/public/useHandedReason';
 import CityInvite from './CityInvite';
 import ForYouRail from './ForYouRail';
 import ReasonDraftCard from './ReasonDraftCard';
@@ -67,6 +68,7 @@ export default function ForYouPage() {
   // The people a Save is out for. A ref, not the card's busy flag: that is drawn a render after the first press, so a
   // near-instant double click reached the handler twice and sent two requests (and said "saved" twice).
   const inFlight = useRef(new Set<string>());
+  useHandedReason();
 
   // "Still loading" is isPending: a fetch that is paused (the member is offline) is not loading and has
   // no data either, and must not read as "no one to suggest".

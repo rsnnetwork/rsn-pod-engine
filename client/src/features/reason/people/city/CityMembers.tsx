@@ -56,8 +56,8 @@ export default function CityMembers({ city }: { city: MemberCity }) {
       {people.length === 0 ? (
         <div className={BOX} data-testid="city-empty">
           <h2 id="city-members" className="text-[15px] font-bold">You are the only one listed in {city.name} so far.</h2>
-          <p className="mt-1 text-[13px] text-reason-muted">Members who choose {city.name} too will show here as soon as they do.</p>
-          <Link to="/people/everyone" className={cn(BUTTON, 'mt-3 inline-flex items-center bg-reason-red text-white hover:bg-reason-red-hover')}>Browse everyone</Link>
+          <p className="mt-1 text-[13px] text-reason-muted">This list shows only members who added {city.name} here themselves. Others may have it on their profile.</p>
+          <Link to={`/people/everyone?q=${encodeURIComponent(city.name)}`} className={cn(BUTTON, 'mt-3 inline-flex items-center bg-reason-red text-white hover:bg-reason-red-hover')}>Search profiles for {city.name}</Link>
         </div>
       ) : (
         <>

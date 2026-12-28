@@ -9,6 +9,7 @@ import { requireRole } from '../middleware/rbac';
 import { guardAccountChange } from '../middleware/role-guard';
 import { requireReauthForAdminRoleChange } from '../middleware/reauth';
 import * as identityService from '../services/identity/identity.service';
+import { readStatusChanges } from '../services/identity/account-status-change';
 import { searchConnectedUsers } from '../services/invite/connected-users';
 import { toPublicMember } from '../services/user/public-card';
 import { searchMembers } from '../services/user/user-search.service';
@@ -507,6 +508,7 @@ router.get(
         search,
         withStatusCounts: true,
       });
+      const changes = await readStatusChanges(result.users.filter((u) => u.status !== 'active').map((u) => u.id));
 
       const pg = parseInt(page || '1');
       const ps = parseInt(pageSize || '20');
@@ -516,7 +518,8 @@ router.get(
       // role, whichever tab is asked for.
       const response: ApiResponse = {
         success: true,
-        data: result.users,
+        // Who removed, suspended or banned each account, for the tabs that list them (28 Dec 2026).
+        data: result.users.map((u) => (u.status === 'active' ? u : { ...u, statusChange: changes.get(u.id) ?? null })),
         meta: {
           page: pg,
           pageSize: ps,

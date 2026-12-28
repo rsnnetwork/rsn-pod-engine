@@ -3,6 +3,7 @@
 // may meet, A to Z, a page at a time, with a search box. Each row carries where a meeting request stands, and
 // starts one through the same Meet sheet as For You.
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { EveryoneMember } from '@rsn/shared';
 import { useAuthStore } from '@/stores/authStore';
@@ -18,6 +19,7 @@ import EveryoneCard from './EveryoneCard';
 
 const BUTTON = 'min-h-[44px] rounded-[11px] px-4 text-[13px] font-bold';
 const GRID = 'grid gap-3 min-[1024px]:grid-cols-2';
+const SEARCH_MAX = 100;
 
 /** The people of every page loaded so far, each once: a page asked for later can repeat someone whose name changed in between. */
 function everyoneOnce(pages: Array<{ people: EveryoneMember[] }>): EveryoneMember[] {
@@ -27,7 +29,9 @@ function everyoneOnce(pages: Array<{ people: EveryoneMember[] }>): EveryoneMembe
 
 export default function EveryonePage() {
   const userId = useAuthStore((s) => s.user?.id as string | undefined);
-  const [typed, setTyped] = useState('');
+  // Your city's empty list links here with its city already in the box (?q=London).
+  const [params] = useSearchParams();
+  const [typed, setTyped] = useState(() => (params.get('q') ?? '').slice(0, SEARCH_MAX));
   const [meeting, setMeeting] = useState<{ userId: string; displayName: string } | null>(null);
   const retrying = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -60,7 +64,7 @@ export default function EveryonePage() {
 
   return (
     <>
-      <PageHead eyebrow="PEOPLE" title="Everyone" subtitle="Every member you can meet, A to Z. Search by name, company or role." pose="match" />
+      <PageHead eyebrow="PEOPLE" title="Everyone" subtitle="Every member you can meet, A to Z. Search by name, company, role or city." pose="match" />
       <div className="mb-3">
         <label htmlFor="everyone-search" className="sr-only">Search everyone</label>
         <input
@@ -68,8 +72,8 @@ export default function EveryonePage() {
           type="search"
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          placeholder="Search by name, company or role"
-          maxLength={100}
+          placeholder="Search by name, company, role or city"
+          maxLength={SEARCH_MAX}
           autoComplete="off"
           className="min-h-[44px] w-full rounded-[11px] border border-reason-line bg-white px-3.5 text-base text-[#1a1a2e] focus:border-reason-red focus:outline-none"
         />
@@ -94,7 +98,7 @@ export default function EveryonePage() {
               {searching ? 'No one matches that search' : 'No one to show yet'}
             </h2>
             <p className="mt-1 text-[13px] text-reason-muted">
-              {searching ? 'Try a different name, company or role.' : 'Members appear here once they finish setting up their profile.'}
+              {searching ? 'Try a different name, company, role or city.' : 'Members appear here once they finish setting up their profile.'}
             </p>
             {searching && (
               <button type="button" onClick={() => setTyped('')} className={cn(BUTTON, 'mt-3 bg-reason-red text-white hover:bg-reason-red-hover')}>Clear search</button>

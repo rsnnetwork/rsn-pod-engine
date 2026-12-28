@@ -21,10 +21,12 @@ const RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outlin
 interface Props {
   /** The browser tab's title. */
   title: string;
+  /** The front page (Shradha, 28 Dec 2026): only the logo at the top. Sign in and the other pages are in the footer. */
+  logoOnly?: boolean;
   children: (open: (mode: AccessMode) => void) => ReactNode;
 }
 
-export default function PublicLayout({ title, children }: Props) {
+export default function PublicLayout({ title, logoOnly = false, children }: Props) {
   const signedIn = useAuthStore((s) => !!s.user);
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
@@ -66,7 +68,7 @@ export default function PublicLayout({ title, children }: Props) {
             RSN
           </Link>
 
-          <nav
+          {!logoOnly && <><nav
             id="public-nav"
             aria-label="Main"
             className={cn(
@@ -105,7 +107,7 @@ export default function PublicLayout({ title, children }: Props) {
             >
               {menu ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
             </button>
-          </div>
+          </div></>}
         </div>
       </header>
 
@@ -114,7 +116,8 @@ export default function PublicLayout({ title, children }: Props) {
       <footer className="border-t border-[#ecebe9] pb-[env(safe-area-inset-bottom)] text-[14px] text-[#555]">
         <div className={cn('mx-auto flex max-w-[1490px] flex-col-reverse items-center gap-1 py-3 md:flex-row md:justify-between', SIDES)}>
           <p>© {new Date().getFullYear()} RSN</p>
-          <p className="flex gap-6">
+          <p className="flex flex-wrap items-center justify-center gap-x-6">
+            {logoOnly && !signedIn && <button type="button" onClick={() => open('in')} className={cn('min-h-[44px] font-semibold text-[#101010] hover:text-rsn-red', RING)}>Sign in</button>}
             {PAGES.map((p) => <Link key={p.to} to={p.to} className={cn('inline-flex min-h-[44px] items-center hover:text-rsn-red', RING)}>{p.label}</Link>)}
           </p>
         </div>

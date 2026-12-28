@@ -125,7 +125,9 @@ const EVERYONE_SQL = `
           OR u.display_name ILIKE $2::text
           OR u.company ILIKE $2::text
           OR u.job_title ILIKE $2::text
-          OR array_to_string(u.professional_role, ' ') ILIKE $2::text)
+          OR array_to_string(u.professional_role, ' ') ILIKE $2::text
+          -- The place on their public card (28 Dec 2026); "Washington DC" finds "Washington, DC".
+          OR replace(u.location, ',', '') ILIKE replace($2::text, ',', ''))
      AND ($6::text IS NULL
           OR EXISTS (SELECT 1 FROM member_cities mc WHERE mc.user_id = u.id AND mc.city_key = $6::text))
      AND ($3::text IS NULL

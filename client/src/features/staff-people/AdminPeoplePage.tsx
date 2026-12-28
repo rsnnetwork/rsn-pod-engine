@@ -70,7 +70,10 @@ export default function AdminPeoplePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-[#1a1a2e]">People</h1>
-          <p className="mt-1 text-sm text-gray-500">Members, and people you are preparing a profile for.</p>
+          <p className="mt-1 text-sm text-gray-600">
+            Profiles: correct a member’s details, or prepare one for someone who has not joined.
+            To change a role or remove someone, open <Link to="/admin/users" className="-my-3 inline-block py-3 font-medium text-rsn-red hover:underline">Users</Link>.
+          </p>
         </div>
         <Link to="/admin/people/new" className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#ca321d] px-4 text-sm font-medium text-white shadow-md hover:opacity-90 sm:w-auto">
           <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Create profile

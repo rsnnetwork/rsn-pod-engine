@@ -1,4 +1,7 @@
+import { REASON_DRAFT_MAX_LEN } from '@rsn/shared';
+import { receiveHandedReason } from './features/public/handed-reason';
 import { initSentry } from './lib/sentry';
+receiveHandedReason(REASON_DRAFT_MAX_LEN, window.location, window.history); // Before Sentry, so the words are never in an address it reports
 initSentry(); // Must be first — before React renders
 
 import React from 'react';

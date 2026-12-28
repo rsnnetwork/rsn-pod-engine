@@ -7,6 +7,7 @@ import { REASON_DRAFT_MAX_LEN } from '@rsn/shared';
 import { cn } from '@/lib/utils';
 import PublicLayout from './PublicLayout';
 import type { AccessMode } from './AccessDialog';
+import { takeHandedReason } from './handed-reason';
 import { keepReason, readKeptReason } from './kept-reason';
 import { useDictation } from './useDictation';
 
@@ -42,6 +43,12 @@ function Question({ open }: { open: (mode: AccessMode) => void }) {
     open('up');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the address the page opened with
   }, [wantsSignup]);
+
+  // Typed on rsn.network's front page, whose arrow led here: on to Sign in, as this page's own arrow does.
+  useEffect(() => {
+    if (takeHandedReason()) open('in');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the words the page opened with
+  }, []);
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -98,5 +105,5 @@ function Question({ open }: { open: (mode: AccessMode) => void }) {
 }
 
 export default function PublicHome() {
-  return <PublicLayout title={QUESTION}>{(open) => <Question open={open} />}</PublicLayout>;
+  return <PublicLayout title={QUESTION} logoOnly>{(open) => <Question open={open} />}</PublicLayout>;
 }
