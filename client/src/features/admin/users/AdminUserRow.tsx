@@ -84,6 +84,9 @@ export default function AdminUserRow({
               </p>
               <p className="text-xs text-gray-500">{u.email}</p>
               {changed && <p data-testid={`admin-user-changed-${u.id}`} className="text-xs text-gray-600">{changed}</p>}
+              {changed && u.statusChange?.reason && (
+                <p data-testid={`admin-user-reason-${u.id}`} className="text-xs text-gray-600">Why they left: {u.statusChange.reason}</p>
+              )}
             </div>
           </Link>
         </div>

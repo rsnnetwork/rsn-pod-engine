@@ -133,10 +133,10 @@ suite('platform stats on a real Postgres (rolled back)', () => {
     expect(ids(n.quietPods)).toContain(quiet); expect(ids(n.quietPods)).not.toContain(pod);
     await sql(`UPDATE users SET status = 'deactivated' WHERE id = ANY($1::uuid[])`, [[cat, bob]]);
     await sql(`UPDATE users SET status = 'suspended' WHERE id = $1`, [ann]);
-    await sql(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, details) VALUES ($1, 'user.closed_self', 'user', $1, '{}'), ($3, 'user.deleted', 'user', $2, '{}'), ($3, 'user.status_changed', 'user', $4, '{"status":"suspended"}')`, [cat, bob, host, ann]);
+    await sql(`INSERT INTO audit_log (actor_id, action, entity_type, entity_id, details) VALUES ($1, 'user.closed_self', 'user', $1, '{"reason":"Too many emails"}'), ($3, 'user.deleted', 'user', $2, '{}'), ($3, 'user.status_changed', 'user', $4, '{"status":"suspended"}')`, [cat, bob, host, ann]);
     n = (await readPlatformStats('7')).activity;
-    const how = (id: string) => n.left.people.filter((p) => p.id === id).map((p) => [p.how, p.byName]);
-    expect([how(cat), how(bob), how(ann)]).toEqual([[['closed', null]], [['removed', 'T']], [['suspended', 'T']]]);
+    const how = (id: string) => n.left.people.filter((p) => p.id === id).map((p) => [p.how, p.byName, p.reason]);
+    expect([how(cat), how(bob), how(ann)]).toEqual([[['closed', null, 'Too many emails']], [['removed', 'T', null]], [['suspended', 'T', null]]]);
     expect(ids(n.inactive.people)).not.toContain(cat);
   });
   it('emails: sent and clicked once each', async () => {

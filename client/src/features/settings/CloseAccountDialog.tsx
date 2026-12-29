@@ -1,19 +1,20 @@
 // client/src/features/settings/CloseAccountDialog.tsx
 // Close my account (Part 3 Task 7, the screen for Task 2's POST /users/me/close). It asks first, in words that say what
-// closing does ("Close my account", destructive); only then "Confirm it's you" (a code to the current address,
+// closing does ("Close my account", destructive), and why they are leaving, which they may leave empty; only then "Confirm it's you" (a code to the current address,
 // ReauthDialog, scope close_account); then the account is closed with that proof in the body, the member is signed out
 // on this device (the server has already ended every session) and lands on `/`.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
+import { LEAVE_REASON_MAX } from '@rsn/shared';
 import api from '@/lib/api';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Sheet from '@/features/reason/ui/Sheet';
 import { useAuthStore } from '@/stores/authStore';
 import { useToastStore } from '@/stores/toastStore';
 import ReauthDialog from './ReauthDialog';
-import { REAUTH_API, REAUTH_WORDS, reauthScopeRequired, requestFailure, withProof } from './reauth';
+import { REAUTH_API, REAUTH_WORDS, closeBody, reauthScopeRequired, requestFailure, withProof } from './reauth';
 
 interface Props { open: boolean; onClose: () => void }
 
@@ -29,9 +30,10 @@ function CloseAccountFlow({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   // The question comes first: no code is asked for until the member has said they want to close.
   const [step, setStep] = useState<Step>('ask');
+  const [reason, setReason] = useState('');
 
   const closeAccount = useMutation({
-    mutationFn: (reauthToken: string) => api.post(REAUTH_API.close, withProof({}, reauthToken)),
+    mutationFn: (reauthToken: string) => api.post(REAUTH_API.close, withProof(closeBody(reason), reauthToken)),
     onSuccess: async () => {
       // The server has closed the account and ended every session: this device signs out too, and goes to the start.
       await logout();
@@ -58,7 +60,19 @@ function CloseAccountFlow({ onClose }: { onClose: () => void }) {
         tone="danger"
         onConfirm={() => setStep('reauth')}
         onCancel={onClose}
-      />
+      >
+        <label htmlFor="close-account-reason" className="mt-4 block text-[14px] font-semibold text-reason-ink">{REAUTH_WORDS.closeReason}</label>
+        <textarea
+          id="close-account-reason"
+          rows={3}
+          maxLength={LEAVE_REASON_MAX}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          aria-describedby="close-account-reason-note"
+          className="mt-1.5 block w-full rounded-[11px] border border-reason-line bg-white px-3 py-2 text-base text-reason-ink focus:border-reason-ink focus:outline-none"
+        />
+        <p id="close-account-reason-note" className="mb-1 mt-1 text-[13px] text-[#454b55]">{REAUTH_WORDS.closeReasonNote}</p>
+      </ConfirmDialog>
     );
   }
 

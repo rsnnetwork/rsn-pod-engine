@@ -15,8 +15,8 @@ export interface PlatformStatsMember { id: string; name: string }
 /** The last set. `inactive` and `quietPods` are as of now; the rest is the period's. Lists are capped, counts are not. */
 export interface PlatformActivity {
   inactive: { count: number; people: Array<PlatformStatsMember & { lastActiveAt: string | null }> };
-  /** `closed`: by themselves. `byName`: who did it, when it was someone else. */
-  left: { count: number; people: Array<PlatformStatsMember & { at: string; how: 'closed' | 'removed' | 'suspended'; byName: string | null }> };
+  /** `closed`: by themselves. `byName`: who did it, when it was someone else. `reason`: their own words, when they gave any. */
+  left: { count: number; people: Array<PlatformStatsMember & { at: string; how: 'closed' | 'removed' | 'suspended'; byName: string | null; reason: string | null }> };
   attendees: { firstTime: number; returning: number };
   messages: { sent: number; started: number; answered: number };
   made: { pods: number; circles: number };

@@ -21,11 +21,12 @@ async function inactive(): Promise<PlatformActivity['inactive']> {
 
 async function left(days: number | null): Promise<PlatformActivity['left']> {
   // The latest record that put the account where it is now; the audit log has kept these since 23 Sep 2026.
-  const r = await query<{ id: string; name: string; at: Date; how: 'closed' | 'removed' | 'suspended'; by_name: string | null; total: number }>(
+  const r = await query<{ id: string; name: string; at: Date; how: 'closed' | 'removed' | 'suspended'; by_name: string | null; reason: string | null; total: number }>(
     `WITH gone AS (
        SELECT DISTINCT ON (u.id) u.id, u.display_name AS name, a.created_at AS at,
               CASE WHEN a.actor_id = u.id THEN 'closed' WHEN u.status = 'deactivated' THEN 'removed' ELSE 'suspended' END AS how,
-              CASE WHEN a.actor_id = u.id THEN NULL ELSE actor.display_name END AS by_name
+              CASE WHEN a.actor_id = u.id THEN NULL ELSE actor.display_name END AS by_name,
+              CASE WHEN a.action = 'user.closed_self' THEN a.details->>'reason' END AS reason
          FROM users u
          JOIN audit_log a ON a.entity_type = 'user' AND a.entity_id = u.id
           AND ((a.action = 'user.status_changed' AND a.details->>'status' = u.status::text)
@@ -36,7 +37,7 @@ async function left(days: number | null): Promise<PlatformActivity['left']> {
      SELECT *, COUNT(*) OVER ()::int AS total FROM gone WHERE at >= ${SINCE} ORDER BY at DESC LIMIT ${NAMES_MAX}`, [days]);
   return {
     count: r.rows[0]?.total ?? 0,
-    people: r.rows.map((p) => ({ id: p.id, name: p.name, at: new Date(p.at).toISOString(), how: p.how, byName: p.by_name })),
+    people: r.rows.map((p) => ({ id: p.id, name: p.name, at: new Date(p.at).toISOString(), how: p.how, byName: p.by_name, reason: p.reason })),
   };
 }
 

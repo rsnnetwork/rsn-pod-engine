@@ -8774,3 +8774,11 @@ Release 3, on the same page:
 On the same Platform page: first time and returning event attendees; messages sent, conversations started and answered; new pods and circles; invites sent and joined; unsubscribes from the link in an email (migration 180, email_unsubscribes, counted from the day it runs); members who left or were removed, with who did it and when; members not active for 30 days, by name; pods quiet for 14 days, by name.
 
 Not there, because nothing records it: a typed reason for leaving or being removed, emails opened, and replies to emails (they go to the mailbox, not the platform).
+
+## 2026-12-29 - Closing an account asks why, and the answer is optional
+
+Shradha, 29 Dec: David's account stays closed (nobody is added back), and people are asked why they leave, "but let's make it optional".
+
+- Settings > Close account: the question now has "Why are you leaving? (optional)", up to 500 characters, with "Only the REASON team sees this." Left empty, closing works as before.
+- The answer is kept with the record of the closure (audit_log, user.closed_self, details.reason), so no migration. Characters the database cannot store are taken out first, because one would have lost the whole record.
+- Admins read it as "Why they left: ..." on Users, under Removed, and on Analytics > Platform, in Members who left or were removed. Accounts closed before today have none.

@@ -101,7 +101,7 @@ describe('where someone came from', () => {
 });
 
 it('says who removed an account, or that they closed it themselves', () => {
-  const p = { id: 'x', name: 'X', at: '2026-12-22T10:00:00.000Z' };
+  const p = { id: 'x', name: 'X', at: '2026-12-22T10:00:00.000Z', reason: null };
   expect(leftLine({ ...p, how: 'closed', byName: null })).toBe('Closed their own account, 22 Dec 2026');
   expect(leftLine({ ...p, how: 'removed', byName: 'Stefan' })).toBe('Removed by Stefan, 22 Dec 2026');
   expect(leftLine({ ...p, how: 'suspended', byName: null })).toBe('Suspended or banned, 22 Dec 2026');

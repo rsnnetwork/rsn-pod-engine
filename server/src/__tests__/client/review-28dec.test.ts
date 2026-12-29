@@ -28,12 +28,12 @@ describe('Register on the monthly events card', () => {
 describe('who changed an account', () => {
   const at = '2026-12-22T09:19:36.913Z';
   it('says the member closed it, or which admin did', () => {
-    expect(statusChangeLine('deactivated', { at, bySelf: true, byName: 'David' })).toBe('Closed by the member on 22 Dec 2026');
-    expect(statusChangeLine('deactivated', { at, bySelf: false, byName: 'Stefan' })).toBe('Removed by Stefan on 22 Dec 2026');
-    expect(statusChangeLine('banned', { at, bySelf: false, byName: null })).toBe('Banned by an admin on 22 Dec 2026');
+    expect(statusChangeLine('deactivated', { at, bySelf: true, byName: 'David', reason: null })).toBe('Closed by the member on 22 Dec 2026');
+    expect(statusChangeLine('deactivated', { at, bySelf: false, byName: 'Stefan', reason: null })).toBe('Removed by Stefan on 22 Dec 2026');
+    expect(statusChangeLine('banned', { at, bySelf: false, byName: null, reason: null })).toBe('Banned by an admin on 22 Dec 2026');
   });
   it('says nothing for an active account, or when nothing is on record', () => {
-    expect(statusChangeLine('active', { at, bySelf: false, byName: 'Stefan' })).toBeNull();
+    expect(statusChangeLine('active', { at, bySelf: false, byName: 'Stefan', reason: null })).toBeNull();
     expect(statusChangeLine('deactivated', null)).toBeNull();
     expect(statusChangeLine('deactivated', undefined)).toBeNull();
   });

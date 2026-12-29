@@ -30,8 +30,12 @@ export interface PaginationMeta {
 }
 
 /** How many accounts hold each status: the admin Users page's tabs (T2, 1 Nov 2026). */
-/** Who last put an account in the status it has, and when (28 Dec 2026). `bySelf`: the member closed it. */
-export interface AccountStatusChange { at: string; bySelf: boolean; byName: string | null }
+/** Who last put an account in the status it has, and when (28 Dec 2026). `bySelf`: the member closed it.
+ *  `reason`: why, in their own words, when they closed it and chose to say (29 Dec 2026). */
+export interface AccountStatusChange { at: string; bySelf: boolean; byName: string | null; reason: string | null }
+
+/** The longest answer to "Why are you leaving?". */
+export const LEAVE_REASON_MAX = 500;
 
 export interface UserStatusCounts { active: number; suspended: number; deactivated: number; banned: number }
 

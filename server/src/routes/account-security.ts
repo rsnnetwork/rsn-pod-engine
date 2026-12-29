@@ -4,14 +4,14 @@
 //   POST /email/code   { newEmail, reauthToken }  the address checked (not their own, not reserved), a change_email
 //                                                 proof spent, then the address checked free and a code sent to it
 //   POST /email/verify { code }                   the new address's code: the change, and a fresh token pair
-//   POST /close        { reauthToken }            a close_account proof spent, then the account closed as an admin's
-//                                                 DELETE /users/:id closes it
+//   POST /close        { reauthToken, reason? }   a close_account proof spent, then the account closed as an admin's
+//                                                 DELETE /users/:id closes it; why they left, if they say, is on the record
 // Members only: none of these is in GUEST_ROUTES (middleware/guest-scope.ts), so an event guest gets 403
 // GUEST_MEMBERSHIP_REQUIRED from `authenticate`.
 
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { ApiResponse } from '@rsn/shared';
+import { ApiResponse, LEAVE_REASON_MAX } from '@rsn/shared';
 import { authenticate } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { recordAudit } from '../middleware/audit';
@@ -37,7 +37,11 @@ const emailCodeSchema = z.object({
 const emailVerifySchema = z.object({
   code: z.string().max(32).transform((c) => c.replace(/[\s-]/g, '')).pipe(z.string().regex(/^\d{6}$/, CODE_MESSAGE)),
 });
-const closeSchema = z.object({ reauthToken });
+/** One line, without the characters Postgres refuses in JSON (NUL, half an emoji): one would lose the whole record. */
+const closeSchema = z.object({
+  reauthToken,
+  reason: z.string().max(LEAVE_REASON_MAX).transform((r) => r.replace(/[\p{Cc}\p{Cs}]+/gu, ' ').trim()).optional(),
+});
 
 /** The new address is not the member's own nor one no person can receive mail at: checked before the proof is spent. */
 const newAddressChecks = (req: Request, _res: Response, next: NextFunction): void => {
@@ -97,7 +101,11 @@ router.post(
       // other tabs and the admin list are told once it is done (their next read finds the account closed).
       const around = await accountAudience(userId).catch(() => null);
       await identityService.deleteUser(userId);
-      await recordAudit({ actorId: userId, action: 'user.closed_self', entityType: 'user', entityId: userId, ipAddress: req.ip });
+      const { reason } = req.body as z.infer<typeof closeSchema>;
+      await recordAudit({
+        actorId: userId, action: 'user.closed_self', entityType: 'user', entityId: userId,
+        details: reason ? { reason } : {}, ipAddress: req.ip,
+      });
       const response: ApiResponse = { success: true, data: { closed: true } };
       res.json(response);
       fanoutAdminEntities('users').catch(() => {});

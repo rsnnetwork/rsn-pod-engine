@@ -108,6 +108,26 @@ describe('POST /api/users/me/close', () => {
     expect(next.status).toBe(401);
   });
 
+  it.each([
+    ['kept, trimmed, as one line', '  Too many emails,\nnot my crowd  ', { reason: 'Too many emails, not my crowd' }],
+    ['kept without what the database cannot store, so the record itself is never lost', 'Bye\u0000 \ud83d', { reason: 'Bye' }],
+    ['kept with its emoji', 'Bye \u{1F411}', { reason: 'Bye \u{1F411}' }],
+    ['left out when it is only spaces', '  \n ', {}],
+    ['left out when there is none', undefined, {}],
+  ])('why they left is %s', async (_what, reason, details) => {
+    const res = await as(ANA).post('/api/users/me/close', { reauthToken: await grantFor(ANA, 'close_account'), reason });
+    expect(res.status).toBe(200);
+    expect(userOf(ANA.id).status).toBe('deactivated');
+    expect(world.audit).toEqual([expect.objectContaining({ action: 'user.closed_self', details: JSON.stringify(details) })]);
+  });
+
+  it('a reason over 500 characters is refused before the proof is spent, and the account stays open', async () => {
+    const reauthToken = await grantFor(ANA, 'close_account');
+    expect((await as(ANA).post('/api/users/me/close', { reauthToken, reason: 'x'.repeat(501) })).status).toBe(400);
+    expect(userOf(ANA.id).status).toBe('active');
+    expect((await as(ANA).post('/api/users/me/close', { reauthToken, reason: 'x'.repeat(500) })).status).toBe(200);
+  });
+
   it('closes only the caller: Bo is untouched', async () => {
     await as(ANA).post('/api/users/me/close', { reauthToken: await grantFor(ANA, 'close_account') });
     expect(userOf(BO.id).status).toBe('active');

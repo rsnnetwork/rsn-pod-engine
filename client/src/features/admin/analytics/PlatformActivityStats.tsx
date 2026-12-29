@@ -9,9 +9,9 @@ import { Row, Section } from './stats-parts';
 const NAME_LINK = 'inline-flex min-h-11 items-center underline-offset-2 hover:underline';
 const SHOWN_FIRST = 10;
 
-function Names({ items, total, empty, testId }: { items: Array<{ key: string; to: string; name: string; sub: string }>; total: number; empty: string; testId: string }) {
+function Names({ items, total, empty, testId }: { items: Array<{ key: string; to: string; name: string; sub: string; said?: string | null }>; total: number; empty: string; testId: string }) {
   if (items.length === 0) return <p className="px-4 py-6 text-sm text-gray-600">{empty}</p>;
-  const row = (i: (typeof items)[number]) => <Row key={i.key} name={<Link to={i.to} className={NAME_LINK}>{i.name}</Link>} sub={i.sub} figures={[]} />;
+  const row = (i: (typeof items)[number]) => <Row key={i.key} name={<Link to={i.to} className={NAME_LINK}>{i.name}</Link>} sub={i.sub} said={i.said} figures={[]} />;
   const rest = items.slice(SHOWN_FIRST);
   return (
     <div data-testid={testId}>
@@ -58,7 +58,7 @@ export default function PlatformActivityStats({ d }: { d: PlatformActivity }) {
       </Section>
       <Section title={`Members who left or were removed: ${d.left.count}`} note="In this period. Records start on 23 Sep 2026.">
         <Card className="!p-0">
-          <Names testId="stats-left" total={d.left.count} empty="Nobody in this period." items={d.left.people.map((p) => person(p, leftLine(p)))} />
+          <Names testId="stats-left" total={d.left.count} empty="Nobody in this period." items={d.left.people.map((p) => ({ ...person(p, leftLine(p)), said: p.reason }))} />
         </Card>
       </Section>
       <Section title={`Not active for 30 days: ${d.inactive.count}`} note="As of today, whichever period is chosen above.">

@@ -6,6 +6,7 @@
 //
 // While `busy` the dialog stays open and says so: Cancel, the close button, Escape and the backdrop wait, so an
 // answer that comes back is shown where the person is looking.
+import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import Sheet from '@/features/reason/ui/Sheet';
 import { cn } from '@/lib/utils';
@@ -22,12 +23,14 @@ export interface ConfirmDialogProps {
   /** What the confirm button says while busy. Defaults to "Working…". */
   busyLabel?: string;
   cancelLabel?: string;
+  /** Something to fill in, under the question. */
+  children?: ReactNode;
 }
 
 const BUTTON = 'inline-flex min-h-[44px] items-center justify-center rounded-[11px] px-4 text-[14px] font-bold disabled:opacity-60';
 
 export default function ConfirmDialog({
-  open, title, body, confirmLabel, tone, onConfirm, onCancel, busy = false, busyLabel = 'Working…', cancelLabel = 'Cancel',
+  open, title, body, confirmLabel, tone, onConfirm, onCancel, busy = false, busyLabel = 'Working…', cancelLabel = 'Cancel', children,
 }: ConfirmDialogProps) {
   const cancel = () => { if (!busy) onCancel(); };
   return (
@@ -65,6 +68,7 @@ export default function ConfirmDialog({
       )}
     >
       <p data-testid="confirm-dialog-body" className="mt-1 text-[14px] leading-relaxed text-[#454b55] [overflow-wrap:anywhere]">{body}</p>
+      {children}
     </Sheet>
   );
 }

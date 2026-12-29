@@ -20,7 +20,7 @@ export const REAUTH_API = {
   emailCode: '/users/me/email/code',
   /** { code } → { accessToken, refreshToken, expiresAt }: the change made, every other session ended. */
   emailVerify: '/users/me/email/verify',
-  /** { reauthToken } → { closed: true }. */
+  /** { reauthToken, reason? } → { closed: true }. */
   close: '/users/me/close',
 } as const;
 
@@ -38,6 +38,8 @@ export const REAUTH_WORDS = {
   closeAccount: 'Close account',
   closeTitle: 'Close your account?',
   closeBody: "You'll be signed out everywhere and removed from your pods and events. To come back you'll need to apply again.",
+  closeReason: 'Why are you leaving? (optional)',
+  closeReasonNote: 'Only the REASON team sees this.',
   closeConfirm: 'Close my account',
   closing: 'Closing your account…',
   closed: 'Your account is closed.',
@@ -60,6 +62,12 @@ export function newEmailCodeSentence(newEmail: string): string {
 
 export function emailChangedToast(newEmail: string): string {
   return `Your sign-in email is now ${newEmail}.`;
+}
+
+/** Why they are leaving, when they chose to say. */
+export function closeBody(reason: string): { reason?: string } {
+  const said = reason.trim();
+  return said ? { reason: said } : {};
 }
 
 /** A request body with the proof in it, when there is one. The proof travels in the JSON body, never in a header. */

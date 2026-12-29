@@ -15,7 +15,7 @@ import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { touchesAdminRole } from '@rsn/shared';
 import {
-  FRESH_CODE, FRESH_EMAIL_CODE, REAUTH_API, REAUTH_WORDS, ReauthCancelled, askSentence, codeFailure, emailChangedToast,
+  FRESH_CODE, FRESH_EMAIL_CODE, REAUTH_API, REAUTH_WORDS, ReauthCancelled, askSentence, closeBody, codeFailure, emailChangedToast,
   isReauthCancelled, newEmailCodeSentence, proofSpentBy, reauthScopeRequired, requestFailure, sendWithReauth, sentSentence,
   withProof,
 } from '../../../../client/src/features/settings/reauth';
@@ -80,7 +80,7 @@ describe('the reauth token travels in the JSON body', () => {
 
   it('each change puts its proof in its body, never in a header', () => {
     expect(read('features/settings/ChangeEmailDialog.tsx')).toContain('api.post(REAUTH_API.emailCode, withProof({ newEmail }, reauthToken))');
-    expect(read('features/settings/CloseAccountDialog.tsx')).toContain('api.post(REAUTH_API.close, withProof({}, reauthToken))');
+    expect(read('features/settings/CloseAccountDialog.tsx')).toContain('api.post(REAUTH_API.close, withProof(closeBody(reason), reauthToken))');
     expect(read('features/admin/AdminUsersPage.tsx')).toContain('api.put(`/users/${target.id}/role`, withProof({ role }, reauthToken))');
     expect(read('features/admin/users/UsersBulkBar.tsx'))
       .toContain("api.post('/admin/users/bulk-action', withProof({ userIds: selected, action, value: role }, reauthToken))");
@@ -258,7 +258,7 @@ describe('CloseAccountDialog', () => {
         __esModule: true,
         default: (props: Record<string, unknown>) => {
           seen.push(props);
-          return createElement('div', { 'data-confirm': props.tone }, `${props.title} ${props.body} ${props.confirmLabel}`);
+          return createElement('div', { 'data-confirm': props.tone }, `${props.title} ${props.body} ${props.confirmLabel}`, props.children as never);
         },
       },
       './ReauthDialog': { __esModule: true, default: () => createElement('div', { 'data-reauth': '' }) },
@@ -266,6 +266,12 @@ describe('CloseAccountDialog', () => {
     const html = renderToStaticMarkup(createElement(mod.default as never, { open: true, onClose: () => undefined }));
     expect(html).toContain("Close your account? You&#x27;ll be signed out everywhere and removed from your pods and events. To come back you&#x27;ll need to apply again. Close my account");
     expect(html).toContain('data-confirm="danger"');
+    // Why they are leaving is asked with the question, and never required (Shradha, 29 Dec 2026).
+    expect(html).toContain('Why are you leaving? (optional)');
+    expect(html).toMatch(/<textarea[^>]*maxLength="500"/i);
+    expect(html).not.toMatch(/<textarea[^>]*required/i);
+    expect(closeBody('  ')).toEqual({});
+    expect(closeBody(' Not for me ')).toEqual({ reason: 'Not for me' });
     expect(html).not.toContain('data-reauth');
     expect(calls).toEqual([]);
     expect(seen[0]).toMatchObject({ title: 'Close your account?', confirmLabel: 'Close my account', tone: 'danger' });
