@@ -55,6 +55,8 @@ export interface IntentProfile {
   avatarUrl: string | null;
   professionalRole: unknown;  // text[] in DB (e.g. {Founder}) — never assume string
   jobTitle: string | null;
+  /** The line they wrote under their name (30 Dec 2026): what a card shows, never what the scorer reads. */
+  profileLine?: string | null;
   /** 13 Aug (B1): stated = the member's own; inferred = enrichment's proposal, accepted unchanged; null = pre-089. */
   jobTitleSource?: 'stated' | 'inferred' | null;
   company: string | null;
@@ -877,7 +879,7 @@ const strengthOf = (score: number): MatchStrength => (score >= MATCH_THRESHOLD ?
 
 const PROFILE_COLUMNS = `
   u.id, u.display_name AS "displayName", u.first_name AS "firstName", u.avatar_url AS "avatarUrl",
-  u.professional_role AS "professionalRole", u.job_title AS "jobTitle",
+  u.professional_role AS "professionalRole", u.job_title AS "jobTitle", u.profile_line AS "profileLine",
   u.job_title_source AS "jobTitleSource",
   u.company, u.expertise_text AS "expertiseText",
   u.what_i_can_help_with AS "whatICanHelpWith",
@@ -1136,6 +1138,7 @@ async function loadCandidates(userId: string): Promise<CandidateRow[]> {
 interface WaitingRow extends WaitingRequest {
   professionalRoleRaw: unknown;
   jobTitle: string | null;
+  profileLine: string | null;
   total: number;
 }
 
@@ -1151,7 +1154,7 @@ async function loadWaiting(userId: string): Promise<{ waiting: WaitingRequest[];
        FROM (
          SELECT DISTINCT ON (wp.recipient_id)
                 wu.id AS "userId", wu.display_name AS "displayName", wu.avatar_url AS "avatarUrl",
-                wu.professional_role AS "professionalRoleRaw", wu.job_title AS "jobTitle", wu.company,
+                wu.professional_role AS "professionalRoleRaw", wu.job_title AS "jobTitle", wu.profile_line AS "profileLine", wu.company,
                 wu.profile_badge AS "profileBadge", wp.created_at AS "sentAt"
            FROM user_pokes wp
            JOIN users wu ON wu.id = wp.recipient_id
@@ -1172,7 +1175,7 @@ async function loadWaiting(userId: string): Promise<{ waiting: WaitingRequest[];
       userId: w.userId,
       displayName: w.displayName,
       avatarUrl: w.avatarUrl,
-      professionalRole: flatten(w.professionalRoleRaw, ', ') || w.jobTitle,
+      professionalRole: w.profileLine || flatten(w.professionalRoleRaw, ', ') || w.jobTitle,
       company: w.company,
       profileBadge: w.profileBadge ?? null,
       sentAt: w.sentAt,
@@ -1244,7 +1247,7 @@ export async function getPlatformMatches(
       userId: x.c.id,
       displayName: x.c.displayName,
       avatarUrl: x.c.avatarUrl,
-      professionalRole: displayRole(x.c),
+      professionalRole: x.c.profileLine || displayRole(x.c),
       company: x.c.company,
       industry: x.c.industry ?? null,
       // Only what the person chose to offer. Their wants (who they want to meet, their

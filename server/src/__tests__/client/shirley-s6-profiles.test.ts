@@ -47,7 +47,7 @@ describe('the two links', () => {
     const said: Record<string, RegExp> = {
       displayName: /your name/, firstName: /your name/, lastName: /your name/,
       avatarUrl: /photo/, bannerUrl: /banner/,
-      professionalRole: /your role/, jobTitle: /job title/, company: /company/,
+      profileLine: /the line under your name/, professionalRole: /your role/, jobTitle: /job title/, company: /company/,
       industry: /industry/, location: /location/, bio: /your bio/, languages: /languages you speak/,
       expertiseText: /your expertise/, whatICanHelpWith: /what you can help with/, canBring: /what you can help with/,
       linkedinUrl: /LinkedIn/, websiteUrl: /website/, instagramUrl: /Instagram/, xUrl: /\bX\b/, facebookUrl: /Facebook/,

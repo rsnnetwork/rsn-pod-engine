@@ -177,14 +177,16 @@ export function linkedinLink(stored: string | null | undefined): string | null {
 export function personFacts(p: PersonBrief['person']): PersonFacts {
   const name = personName(p.displayName);
   const roles = p.professionalRole.map(visibleText).filter((r): r is string => r !== null);
+  const ownLine = visibleText(p.profileLine);
   return {
     name,
     first: visibleText(p.firstName) ?? name.split(' ')[0],
-    role: roles.join(', ') || visibleText(p.jobTitle),
+    // The line they wrote themselves (30 Dec 2026) takes the place of their sign-up answer, here and in the tags below.
+    role: ownLine ?? (roles.join(', ') || visibleText(p.jobTitle)),
     company: visibleText(p.company),
     bio: visibleText(p.bio),
     // The location is on the public card, and your own profile shows it (21 Oct 2026), so everyone else's does too.
-    tags: [visibleText(p.industry), visibleText(p.location), ...roles].filter((t): t is string => t !== null).slice(0, 4),
+    tags: [visibleText(p.industry), visibleText(p.location), ...(ownLine ? [] : roles)].filter((t): t is string => t !== null).slice(0, 4),
     linkedin: linkedinLink(p.linkedinUrl),
     links: profileLinks(p),
   };

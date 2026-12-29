@@ -21,7 +21,7 @@ export default function EveryoneCard({ person, onMeet }: Props) {
   const headingId = useId();
   const navigate = useNavigate();
   const name = personName(person.displayName);
-  const roleLine = [visibleText(person.jobTitle) ?? visibleText(person.professionalRole[0]), visibleText(person.company)].filter(Boolean).join(' · ');
+  const roleLine = [visibleText(person.profileLine) ?? visibleText(person.jobTitle) ?? visibleText(person.professionalRole[0]), visibleText(person.company)].filter(Boolean).join(' · ');
   const place = visibleText(person.location);
   const profileUrl = `/people/${encodeURIComponent(person.id)}?from=People`;
   const action = primaryActionFor(person.relationship);

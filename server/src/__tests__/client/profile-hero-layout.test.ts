@@ -153,7 +153,7 @@ describe('the edit form', () => {
     expect(form()).toMatch(/const save = socialSave\(spec, typedSocial\[spec\.field\], !!dirtyFields\[spec\.field\]\);/);
     expect(form()).toMatch(/setError\(spec\.field, \{ message: save\.message \}/);
     expect(form()).toMatch(/\.\.\.socialBody,/);
-    expect(form()).toMatch(/const \{ linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, \.\.\.fields \} = data;/);
+    expect(form()).toMatch(/const \{ profileLine, linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, \.\.\.fields \} = data;/);
   });
 
   it('an untouched box is kept, a typed one is stored, an emptied one clears, a wrong one is refused with its sentence', () => {

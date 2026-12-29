@@ -119,7 +119,7 @@ describe('the page a link opens', () => {
     expect(card).toMatchObject({ displayName: 'Shirley Palmer', company: 'Curious Humans', canBring: 'Hosting circles' });
     expect(Object.keys(card).sort()).toEqual([
       'avatarUrl', 'bannerUrl', 'bio', 'canBring', 'company', 'displayName', 'expertiseText', 'facebookUrl', 'firstName',
-      'industry', 'instagramUrl', 'jobTitle', 'languages', 'lastName', 'linkedinUrl', 'location', 'professionalRole',
+      'industry', 'instagramUrl', 'jobTitle', 'languages', 'lastName', 'linkedinUrl', 'location', 'professionalRole', 'profileLine',
       'websiteUrl', 'whatICanHelpWith', 'xUrl',
     ]);
   });

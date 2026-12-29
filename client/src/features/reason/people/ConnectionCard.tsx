@@ -20,7 +20,7 @@ const HOW_LOOK = {
 export default function ConnectionCard({ person }: { person: PersonConnection }) {
   const headingId = useId();
   const name = personName(person.displayName);
-  const roleLine = [visibleText(person.jobTitle), visibleText(person.company)].filter(Boolean).join(' · ');
+  const roleLine = [visibleText(person.profileLine) ?? visibleText(person.jobTitle), visibleText(person.company)].filter(Boolean).join(' · ');
   const profileUrl = `/people/${encodeURIComponent(person.userId)}?from=People`;
   const since = new Date(person.since);
 

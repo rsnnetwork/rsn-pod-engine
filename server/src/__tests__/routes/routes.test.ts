@@ -345,7 +345,7 @@ describe('Auth Routes', () => {
       (identityService.getUserById as jest.Mock).mockResolvedValue(stored);
       const res = await request(app).get('/auth/session').set('Authorization', `Bearer ${makeToken()}`);
       expect(res.status).toBe(200);
-      expect(Object.keys(res.body.data.user).sort()).toEqual([...before, 'onboardingVersion'].sort());
+      expect(Object.keys(res.body.data.user).sort()).toEqual([...before, 'onboardingVersion', 'profileLine'].sort());
       expect(res.body.data.user).toMatchObject({ id: mockUser.id, email: mockUser.email, onboardingStatus: 'completed', location: null });
     });
 

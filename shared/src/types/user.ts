@@ -83,6 +83,8 @@ export interface User {
   whyIWantToMeet: string | null;
   myIntent: string | null;
   professionalRole: string[];
+  /** The line under the name, as the member wrote it (30 Dec 2026); null while it follows their sign-up answer (profileLineOf). */
+  profileLine?: string | null;
   currentState: string | null;
   careerStage: string | null;
   goals: string[];
@@ -151,6 +153,8 @@ export interface PublicMember {
   facebookUrl: string | null;
   languages: string[];
   professionalRole: string[];
+  /** The line under the name, as the member wrote it (30 Dec 2026); null while it follows their sign-up answer (profileLineOf). */
+  profileLine?: string | null;
   expertiseText: string | null;
   whatICanHelpWith: string | null;
   /** The badge an admin gave them (display only), shown beside their name; null for none. */
@@ -199,6 +203,7 @@ export interface UpdateUserInput {
   bio?: string | null;
   company?: string | null;
   jobTitle?: string | null;
+  profileLine?: string | null;
   industry?: string | null;
   location?: string | null;
   linkedinUrl?: string | null;

@@ -51,6 +51,8 @@ export function toPublicMember(u: Partial<User> & { id: string }): PublicMember 
     facebookUrl: u.facebookUrl || null,
     languages: u.languages ?? [],
     professionalRole: u.professionalRole ?? [],
+    // The line they wrote under their name (30 Dec 2026); null while it follows their sign-up answer.
+    profileLine: u.profileLine || null,
     expertiseText: u.expertiseText ?? null,
     whatICanHelpWith: u.whatICanHelpWith ?? null,
     // The badge an admin gave them (21 Nov 2026): public, it is shown beside their name. A value this build does not

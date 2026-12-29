@@ -37,7 +37,7 @@ import { NotFoundError, ValidationError } from '../middleware/errors';
 import { query } from '../db';
 import {
   ApiResponse, UserRole, canonicalTimeZone, hasRoleAtLeast, LINKEDIN_PROFILE_HELP, linkedinProfileUrl, MEET_NOTE_MAX,
-  MEETING_FORMATS, PROFILE_LINK_HELP, PROFILE_LINK_MAX, parseProfileUrl, type MeetingFormat, type ProfileLinkKind,
+  MEETING_FORMATS, PROFILE_LINE_MAX, PROFILE_LINK_HELP, PROFILE_LINK_MAX, parseProfileUrl, type MeetingFormat, type ProfileLinkKind,
 } from '@rsn/shared';
 import * as bannerService from '../services/user/banner.service';
 import { getPictureSource, savePicture } from '../services/user/picture.service';
@@ -113,6 +113,14 @@ const meetNoteDefault = z.string({ invalid_type_error: 'Write the message as tex
   .refine((value) => !value || value.length <= MEET_NOTE_MAX, MEET_NOTE_DEFAULT_TOO_LONG);
 const meetFormatDefault = z.enum(MEET_FORMAT_KEYS, { message: MEET_FORMAT_DEFAULT_REFUSAL }).nullable().optional();
 
+// The line under the name (30 Dec 2026): one line of text, its spaces tidied; an emptied one goes back to following the
+// sign-up answer. The first cap only bounds the work on a runaway body.
+const PROFILE_LINE_TOO_LONG = `Keep the line under your name to ${PROFILE_LINE_MAX} characters or fewer.`;
+const profileLineField = z.string({ invalid_type_error: 'Write the line as text.' }).max(PROFILE_LINE_MAX * 4, PROFILE_LINE_TOO_LONG).nullable().optional()
+  .refine((value) => !value || !value.includes(String.fromCharCode(0)), 'The line cannot hold that character.')
+  .transform((value) => (value === undefined || value === null ? value : value.replace(/\s+/g, ' ').trim() || null))
+  .refine((value) => !value || value.length <= PROFILE_LINE_MAX, PROFILE_LINE_TOO_LONG);
+
 const updateUserSchema = z.object({
   displayName: z.string().max(100).optional(),
   firstName: z.string().max(100).optional(),
@@ -121,6 +129,7 @@ const updateUserSchema = z.object({
   bio: z.string().max(2000).nullable().optional(),
   company: z.string().max(200).nullable().optional(),
   jobTitle: z.string().max(200).nullable().optional(),
+  profileLine: profileLineField,
   industry: z.string().max(100).nullable().optional(),
   location: z.string().max(200).nullable().optional(),
   linkedinUrl: linkedinProfileField,

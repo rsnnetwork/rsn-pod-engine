@@ -51,6 +51,7 @@ interface Row {
   linkedin_url: string | null;
   languages: string[] | null;
   professional_role: string[] | null;
+  profile_line: string | null;
   expertise_text: string | null;
   what_i_can_help_with: string | null;
   profile_badge: ProfileBadgeKind | null;
@@ -93,7 +94,7 @@ const EVERYONE_SQL = `
   SELECT u.id, u.display_name, u.first_name, u.last_name, u.avatar_url,
          CASE WHEN u.banner_blob IS NOT NULL THEN u.banner_updated_at END AS banner_updated_at,
          u.bio, u.company, u.job_title, u.industry, u.location, u.linkedin_url, u.languages,
-         u.professional_role, u.expertise_text, u.what_i_can_help_with, u.profile_badge,
+         u.professional_role, u.profile_line, u.expertise_text, u.what_i_can_help_with, u.profile_badge,
          lower(COALESCE(u.display_name, '')) AS sort_name,
          pk.status AS poke_status, (pk.sender_id = $1) AS poke_sent_by_owner,
          (pe.person_id IS NOT NULL) AS connected, COALESCE(pe.met, false) AS met,
@@ -126,6 +127,7 @@ const EVERYONE_SQL = `
           OR u.company ILIKE $2::text
           OR u.job_title ILIKE $2::text
           OR array_to_string(u.professional_role, ' ') ILIKE $2::text
+          OR u.profile_line ILIKE $2::text
           -- The place on their public card (28 Dec 2026); "Washington DC" finds "Washington, DC".
           OR replace(u.location, ',', '') ILIKE replace($2::text, ',', ''))
      AND ($6::text IS NULL
@@ -160,6 +162,7 @@ const toRow = (r: Row): EveryoneRow => ({
     linkedinUrl: r.linkedin_url,
     languages: r.languages ?? [],
     professionalRole: r.professional_role ?? [],
+    profileLine: r.profile_line,
     expertiseText: r.expertise_text,
     whatICanHelpWith: r.what_i_can_help_with,
     profileBadge: r.profile_badge,

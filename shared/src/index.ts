@@ -486,3 +486,8 @@ export const PERSON_FACT_FIELDS = _PERSON_FACT_FIELDS;
 export const PERSON_INTENTION_FIELDS = _PERSON_INTENTION_FIELDS;
 export const cleanPersonValue = _cleanPersonValue;
 export const samePersonValue = _samePersonValue;
+// The line under a member's name (30 Dec 2026): both are VALUES the client uses, so they get named exports too.
+export * from './profile/line';
+import { PROFILE_LINE_MAX as _PROFILE_LINE_MAX, profileLineOf as _profileLineOf } from './profile/line';
+export const PROFILE_LINE_MAX = _PROFILE_LINE_MAX;
+export const profileLineOf = _profileLineOf;

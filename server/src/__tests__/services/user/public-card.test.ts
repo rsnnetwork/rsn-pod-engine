@@ -84,6 +84,8 @@ describe('toPublicMember', () => {
       facebookUrl: null,
       languages: ['en', 'de'],
       professionalRole: ['Developer'],
+      // The line they wrote under their name (30 Dec 2026): none here, so it follows their answer.
+      profileLine: null,
       expertiseText: 'react, typescript, distributed systems',
       whatICanHelpWith: 'frontend architecture reviews',
       // The badge an admin gave them (21 Nov 2026): public, shown beside their name.

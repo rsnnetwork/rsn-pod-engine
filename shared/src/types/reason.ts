@@ -194,6 +194,8 @@ export interface PersonConnection {
   displayName: string;
   avatarUrl: string | null;
   jobTitle: string | null;
+  /** The line under their name, as they wrote it (30 Dec 2026); shown in place of the job title. */
+  profileLine?: string | null;
   company: string | null;
   /** The badge an admin gave them (21 Nov 2026, display only), shown beside their name; null for none. */
   profileBadge: ProfileBadgeKind | null;

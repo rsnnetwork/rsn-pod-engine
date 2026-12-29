@@ -8782,3 +8782,11 @@ Shradha, 29 Dec: David's account stays closed (nobody is added back), and people
 - Settings > Close account: the question now has "Why are you leaving? (optional)", up to 500 characters, with "Only the REASON team sees this." Left empty, closing works as before.
 - The answer is kept with the record of the closure (audit_log, user.closed_self, details.reason), so no migration. Characters the database cannot store are taken out first, because one would have lost the whole record.
 - Admins read it as "Why they left: ..." on Users, under Removed, and on Analytics > Platform, in Members who left or were removed. Accounts closed before today have none.
+
+## 2026-12-30 - The line under a member's name can be edited
+
+Shradha, 29 Dec: a member could not edit "their profile's tagline". The line under the name was read from the sign-up answer to "How would you describe yourself?" and hid the job title, and nothing on Edit profile changed it.
+
+- Edit profile has "Line under your name", up to 160 characters, filled with what shows now. It is kept on its own (migration 181, users.profile_line), so the sign-up answers and matching stay as they were. Until a member writes one, their line is what it was; emptied, it goes back to the answer.
+- It shows on the profile, the public link, Everyone, Your connections and For You, and Everyone's search finds it. On the profile it also takes the place of the sign-up answer in the small tags.
+- Found on the way: the Website, Instagram, X and Facebook boxes on Edit profile opened empty although the links were saved, because the session did not send them. They are filled now.

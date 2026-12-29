@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { PROFILE_LINE_MAX, profileLineOf } from '@rsn/shared';
 import { useForm } from 'react-hook-form';
 import { useAuthStore } from '@/stores/authStore';
 import LinkedinPhotoOffer, { useLinkedinPhoto } from '@/features/onboarding/LinkedinPhotoOffer';
@@ -27,6 +28,7 @@ import OpenTimesSection from './OpenTimesSection';
 
 interface ProfileForm {
   displayName: string;
+  profileLine: string;
   firstName: string;
   lastName: string;
   bio: string;
@@ -196,6 +198,8 @@ export default function ProfilePage() {
     if (user) {
       reset({
         displayName: user.displayName || '',
+        // What shows under the name now: their own line, else their sign-up answer, else their job title.
+        profileLine: profileLineOf(user) || '',
         firstName: user.firstName || '',
         lastName: user.lastName || '',
         bio: user.bio || '',
@@ -231,7 +235,7 @@ export default function ProfilePage() {
     // LinkedIn is checked and sent only when the member changed the box (linkedin-box.ts): then the request form's
     // clean-up makes it https://www.linkedin.com/in/<name>, an emptied box sends '', and anything else is said under the
     // field. An address they did not touch never blocks a save and is never rewritten.
-    const { linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, ...fields } = data;
+    const { profileLine, linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, ...fields } = data;
     const linkedin = linkedinSave(typedLinkedin, !!dirtyFields.linkedinUrl);
     if (linkedin.kind === 'refuse') {
       setError('linkedinUrl', { message: LINKEDIN_LINK_HELP }, { shouldFocus: true });
@@ -256,6 +260,8 @@ export default function ProfilePage() {
         ...fields,
         ...(linkedin.kind === 'send' ? { linkedinUrl: linkedin.url } : {}),
         ...socialBody,
+        // Sent only when they changed the box, so a save never freezes a line that follows their answers.
+        ...(dirtyFields.profileLine ? { profileLine } : {}),
         interests,
         reasonsToConnect: reasons,
         languages,
@@ -362,6 +368,27 @@ export default function ProfilePage() {
           </div>
           <div className="mt-4">
             <Input label="Display Name" {...register('displayName')} placeholder="How others see you" />
+          </div>
+          <div className="mt-4">
+            <label htmlFor="profile-line" className="block text-sm font-medium text-gray-600 mb-1.5">Line under your name</label>
+            <textarea
+              id="profile-line"
+              {...register('profileLine', {
+                validate: (v, all) => v === profileLineOf(user) || v.trim().length <= PROFILE_LINE_MAX
+                  || `Keep it to ${PROFILE_LINE_MAX} characters or fewer. It is ${all.profileLine.trim().length} now.`,
+              })}
+              rows={2}
+              placeholder="e.g. Helping people solve expensive problems"
+              aria-invalid={errors.profileLine ? true : undefined}
+              aria-describedby={errors.profileLine ? 'profile-line-error profile-line-help' : 'profile-line-help'}
+              className={`w-full rounded-xl border bg-gray-50 px-4 py-2.5 text-base sm:text-sm leading-relaxed text-[#1a1a2e] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1a1a2e] transition-all duration-200 resize-y ${errors.profileLine ? 'border-rsn-red' : 'border-gray-200'}`}
+            />
+            {errors.profileLine?.message && (
+              <p id="profile-line-error" role="alert" className="mt-1 text-xs text-red-700">{errors.profileLine.message}</p>
+            )}
+            <p id="profile-line-help" className="text-xs text-gray-500 mt-1">
+              The first thing members read about you. Changing it does not change your answers. Leave it empty to show how you described yourself when you signed up.
+            </p>
           </div>
           <div className="mt-4">
             <label className="flex items-center gap-2 text-sm font-medium text-gray-600 mb-1.5">

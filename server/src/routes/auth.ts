@@ -249,6 +249,13 @@ router.get(
             industry: user.industry,
             location: user.location,
             linkedinUrl: user.linkedinUrl,
+            // The profile form fills its boxes from here: a field left out shows as an empty box (30 Dec 2026).
+            websiteUrl: user.websiteUrl,
+            instagramUrl: user.instagramUrl,
+            xUrl: user.xUrl,
+            facebookUrl: user.facebookUrl,
+            professionalRole: user.professionalRole,
+            profileLine: user.profileLine ?? null,
             interests: user.interests,
             reasonsToConnect: user.reasonsToConnect,
             languages: user.languages,

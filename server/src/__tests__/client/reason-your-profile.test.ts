@@ -474,7 +474,7 @@ describe('the old form at /profile/edit', () => {
     const submit = form().slice(form().indexOf('const onSubmit = async'), form().indexOf('if (!user) return null;'));
     expect(form()).toMatch(/linkedinUrl: linkedinBoxValue\(user\.linkedinUrl\),/);
     expect(form()).toMatch(/formState: \{ isSubmitting, isDirty, errors, dirtyFields \}/);
-    expect(submit).toMatch(/const \{ linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, \.\.\.fields \} = data;/);
+    expect(submit).toMatch(/const \{ profileLine, linkedinUrl: typedLinkedin, websiteUrl, instagramUrl, xUrl, facebookUrl, \.\.\.fields \} = data;/);
     expect(submit).toMatch(/const linkedin = linkedinSave\(typedLinkedin, !!dirtyFields\.linkedinUrl\);/);
     expect(submit).toMatch(/api\.put\('\/users\/me', \{\s*\.\.\.fields,\s*\.\.\.\(linkedin\.kind === 'send' \? \{ linkedinUrl: linkedin\.url \} : \{\}\),\s*\.\.\.socialBody,/);
     expect(submit).not.toMatch(/\.\.\.data\b/);
